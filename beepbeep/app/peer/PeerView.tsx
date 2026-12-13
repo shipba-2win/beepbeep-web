@@ -75,6 +75,10 @@ export function PeerView() {
             <p className="num text-[15px]">
               {session.code} · {state} · {peers} in room · round {phase}
             </p>
+            <p className="num text-white/70">
+              Chirp {(Math.min(session.chirp.f0Hz, session.chirp.f1Hz) / 1000).toFixed(1)}-
+              {(Math.max(session.chirp.f0Hz, session.chirp.f1Hz) / 1000).toFixed(1)} kHz, {session.chirp.durationMs} ms (set by the room)
+            </p>
             <p className="text-white/60">Keep this screen on and the phone still. The radar starts the measurements.</p>
             <button type="button" onClick={() => setSession(null)} className="h-10 w-full rounded-lg border border-white/20">
               Leave

@@ -79,12 +79,14 @@ export function watch(
 
   onStatus("connecting");
   connect();
-  return () => {
+  const stop = () => {
     stopped = true;
     clearTimeout(timer);
     send({ type: "session.leave" });
     ws.close();
   };
+  // Lets the caller write on the same seat, e.g. an observer asking for a Round.
+  return Object.assign(stop, { send });
 }
 
 /** Asks the server for a fresh room code. The screen then joins it like any other observer. */

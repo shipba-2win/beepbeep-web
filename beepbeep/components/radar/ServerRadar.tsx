@@ -1,16 +1,14 @@
 "use client";
 
-import { type BeepBeepSession, createDistanceTracker, DEFAULT_CHIRP_SPEC, NEAR_ULTRASONIC_CHIRP_SPEC } from "@beep-beep/sdk";
+import { createDistanceTracker, DEFAULT_CHIRP_SPEC, NEAR_ULTRASONIC_CHIRP_SPEC } from "@beep-beep/sdk";
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { serverUrl } from "@/lib/beepbeep/config";
-import { peerClient } from "@/lib/beepbeep/peerClient";
 import { alignTo, type Positions, positionsOf } from "@/lib/beepbeep/radarModel";
 import { createRoom, type LinkStatus, watch } from "@/lib/beepbeep/screenClient";
 import { describeError, type RoundResult, type ServerPeer, type ServerState } from "@/lib/beepbeep/types";
 
 const COLORS = ["#c6f135", "#38bdf8", "#fb7185", "#fbbf24", "#34d399", "#f97316", "#2dd4bf", "#e2e8f0"];
-const SELF_NAME = "Radar";
 
 type Chirp = { f0Hz: number; f1Hz: number; durationMs: number; fadeMs: number };
 type Preset = "default" | "ultra" | "custom";
@@ -60,8 +58,12 @@ export function ServerRadar({ initialCode }: { initialCode: string }) {
   const [beepsPerRound, setBeepsPerRound] = useState(0);
   const [repeats, setRepeats] = useState(1);
   const [excluded, setExcluded] = useState<string[]>([]);
-  const [ctl, setCtl] = useState<BeepBeepSession | null>(null);
   const [measuring, setMeasuring] = useState(false);
+  const link = useRef<{ send: (msg: object) => void } | null>(null);
+  const inflight = useRef(false);
+  const repeatsLeft = useRef(0);
+  const subset = useRef<string[] | undefined>(undefined);
+  const requestRound = useRef<() => void>(() => {});
 
   const target = useRef<Positions>({});
   const [shown, setShown] = useState<Positions>({});
@@ -84,7 +86,17 @@ export function ServerRadar({ initialCode }: { initialCode: string }) {
     if (!room) return;
     target.current = {};
     tracker.current.reset();
-    return watch(
+    inflight.current = false;
+    setMeasuring(false);
+    const finish = (again: boolean) => {
+      inflight.current = false;
+      setMeasuring(false);
+      if (again && repeatsLeft.current > 0) {
+        repeatsLeft.current -= 1;
+        requestRound.current();
+      } else repeatsLeft.current = 0;
+    };
+    const stop = watch(
       { code: room },
       (msg) => {
         if (msg.type === "session.state") {
@@ -115,16 +127,26 @@ export function ServerRadar({ initialCode }: { initialCode: string }) {
           ]);
           setRounds((n) => n + 1);
           setProblem(null);
+          finish(true);
         } else if (msg.type === "round.aborted") {
           phaseStart.current = null;
           setProblem(`Round aborted: ${String(msg.reason)}`);
-        } else if (msg.type === "error") setProblem(describeError(String(msg.code)));
+          finish(false);
+        } else if (msg.type === "error") {
+          setProblem(describeError(String(msg.code)));
+          finish(false);
+        }
       },
       (s) => {
         setStatus(s);
         if (s === "replaced") setProblem("Another tab took this seat (4001). Reload to take it back.");
       },
     );
+    link.current = stop;
+    return () => {
+      link.current = null;
+      stop();
+    };
   }, [room]);
 
   // Animation: bubbles glide to the latest aligned positions and the view refits smoothly.
@@ -168,77 +190,51 @@ export function ServerRadar({ initialCode }: { initialCode: string }) {
   }, []);
 
   const names = useMemo(() => new Map(peers.map((p) => [p.id, p.name])), [peers]);
-  const selfId = ctl?.self.id ?? null;
-  const members = peers.filter((p) => p.role === "peer" && p.id !== selfId);
+  const members = peers.filter((p) => p.role === "peer");
   const ready = members.filter((p) => p.status === "ready");
 
-  const measureOnce = useCallback(async () => {
-    if (!ctl || measuring) return;
-    setMeasuring(true);
+  // The observer asks for Rounds on its own seat: it never records, plays or unlocks audio.
+  useEffect(() => {
     const ids = ready.filter((p) => !excluded.includes(p.id)).map((p) => p.id);
-    const run = (peerIds?: string[]) => ctl.measure({ repeats, ...(peerIds ? { peers: peerIds } : {}) });
-    try {
-      try {
-        // Leave this controller out of the Round when at least two others can take part.
-        await run(ids.length >= 2 ? ids : undefined);
-      } catch (e) {
-        // Older servers don't know `peers`: measure with everybody instead.
-        if ((e as { code?: string }).code === "invalid-message") await run();
-        else throw e;
-      }
-    } catch (e) {
-      const err = e as { code?: string; reason?: string; message?: string };
-      setProblem(err.reason ? `Round aborted: ${err.reason}` : describeError(err.code ?? err.message ?? "error"));
-    } finally {
-      setMeasuring(false);
-    }
-  }, [ctl, measuring, ready, excluded, repeats]);
+    subset.current = excluded.length > 0 ? ids : undefined;
+  });
+  useEffect(() => {
+    requestRound.current = () => {
+      if (!link.current || inflight.current) return;
+      inflight.current = true;
+      setMeasuring(true);
+      link.current.send({ type: "round.request", ...(subset.current ? { peers: subset.current } : {}) });
+      // Never stay locked if the server answers with nothing.
+      setTimeout(() => {
+        if (inflight.current) {
+          inflight.current = false;
+          setMeasuring(false);
+        }
+      }, 20_000);
+    };
+  });
 
-  const measureRef = useRef(measureOnce);
+  const measureOnce = useCallback(() => {
+    repeatsLeft.current = repeats - 1;
+    requestRound.current();
+  }, [repeats]);
+
   useEffect(() => {
-    measureRef.current = measureOnce;
-  }, [measureOnce]);
-  useEffect(() => {
-    if (!running || !ctl) return;
-    void measureRef.current();
-    const id = setInterval(() => void measureRef.current(), Math.max(500, intervalMs));
+    if (!running || !room) return;
+    measureOnce();
+    const id = setInterval(measureOnce, Math.max(500, intervalMs));
     return () => clearInterval(id);
-  }, [running, ctl, intervalMs]);
-
-  useEffect(
-    () => () => {
-      void ctl?.leave();
-    },
-    [ctl],
-  );
-
-  /** Run: join the room as the helper Peer if needed, then start the loop. Stop keeps the room. */
-  const run = async () => {
-    if (!room) return;
-    try {
-      if (!ctl) {
-        // Inside the click: audio and the mic can only be unlocked from a user gesture.
-        await peerClient().unlockAudio();
-        setCtl(await peerClient().join(room, { name: SELF_NAME }));
-      }
-      setRunning(true);
-    } catch (e) {
-      setProblem(describeError((e as { code?: string; message?: string }).code ?? String((e as Error).message)));
-    }
-  };
+  }, [running, room, intervalMs, measureOnce]);
 
   const wanted: Chirp = preset === "custom" ? custom : PRESETS[preset];
   const wantedProblem = chirpProblem(wanted);
   const sameBand = roomChirp !== null && JSON.stringify(roomChirp) === JSON.stringify(wanted);
 
   /** The Chirp Spec is fixed per Session: a new band means a new room, so the devices must re-join. */
-  const create = async (chirp?: Chirp) => {
-    const wasRunning = running || ctl !== null;
+  const create = async (chirp: Chirp) => {
     setRunning(false);
     try {
       const code = await createRoom(chirp);
-      // Leave the old room with the helper Peer (the effect on `ctl` does it) and start over.
-      setCtl(null);
       setRounds(0);
       setPairs([]);
       setRoundSec(null);
@@ -246,12 +242,7 @@ export function ServerRadar({ initialCode }: { initialCode: string }) {
       target.current = {};
       setCodeInput(code);
       setRoom(code);
-      if (wasRunning) {
-        // Audio is already unlocked on this page, so the helper can join the new room right away.
-        setCtl(await peerClient().join(code, { name: SELF_NAME }));
-        setRunning(true);
-      }
-      setProblem(chirp ? `New room ${code}: phones must re-join with the new code or QR.` : null);
+      setProblem(`Room ${code} created with ${khz(chirp)}. Phones must join with this code or QR, then press Run.`);
     } catch (e) {
       setProblem(`Cannot create a room: ${(e as Error).message}`);
     }
@@ -262,7 +253,7 @@ export function ServerRadar({ initialCode }: { initialCode: string }) {
     x: box.w / 2 + (p.x - view.current.cx) * view.current.s,
     y: box.h / 2 + 20 + (p.y - view.current.cy) * view.current.s,
   });
-  const ids = Object.keys(shown).filter((id) => names.has(id) && id !== selfId);
+  const ids = Object.keys(shown).filter((id) => names.has(id) && id);
   const lines = pairs.filter((l) => shown[l.a] && shown[l.b] && names.has(l.a) && names.has(l.b));
 
   return (
@@ -319,10 +310,8 @@ export function ServerRadar({ initialCode }: { initialCode: string }) {
       {ids.length === 0 && (
         <p className="absolute inset-x-0 top-1/2 text-center text-[14px] text-white/60">
           {!room
-            ? "Create a room or enter a code."
-            : ctl
-              ? `Waiting for at least 2 ready devices (${ready.length} ready).`
-              : "Press Run once the devices have joined."}
+            ? "Pick a band, then create a room (or enter a code)."
+            : `Waiting for at least 2 ready devices (${ready.length} ready). Press Run once they joined.`}
         </p>
       )}
 
@@ -333,6 +322,55 @@ export function ServerRadar({ initialCode }: { initialCode: string }) {
         </button>
         {panel && (
           <div className="flex flex-col gap-3 rounded-2xl border border-white/15 bg-black/70 p-3 text-[12px] backdrop-blur-md">
+            <div className="space-y-2 rounded-xl border border-white/10 p-2">
+              <p className="text-[13px] font-semibold text-white">Chirp band</p>
+              <p className="num text-white/70">{roomChirp ? `This room: ${khz(roomChirp)}` : "No room yet: the room is created with the band you pick."}</p>
+              <div className="flex flex-col gap-1.5">
+                {(["default", "ultra", "custom"] as const).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setPreset(k)}
+                    className={`${chip} ${preset === k ? "border-signal bg-signal/20 text-signal" : ""}`}
+                  >
+                    {k === "default" ? "Audible 2-6 kHz" : k === "ultra" ? "Near-ultrasonic 17.5-20.5 kHz" : "Custom (up to 23 kHz)"}
+                  </button>
+                ))}
+              </div>
+              {preset === "custom" && (
+                <div className="grid grid-cols-2 gap-2 text-white/70">
+                  {(
+                    [
+                      ["f0Hz", "Low Hz"],
+                      ["f1Hz", "High Hz"],
+                      ["durationMs", "Duration ms"],
+                      ["fadeMs", "Fade ms"],
+                    ] as const
+                  ).map(([k, label]) => (
+                    <label key={k} className="flex flex-col gap-0.5">
+                      {label}
+                      <input
+                        type="number"
+                        value={custom[k]}
+                        onChange={(e) => setCustom({ ...custom, [k]: Number(e.target.value) })}
+                        className="num h-8 rounded-lg border border-white/15 bg-white/5 px-2"
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+              {wantedProblem && <p className="text-[#fbbf24]">{wantedProblem}</p>}
+              <button
+                type="button"
+                disabled={wantedProblem !== null || (room !== null && sameBand)}
+                onClick={() => void create(wanted)}
+                className={`${chip} w-full bg-signal text-ink-0 disabled:opacity-40`}
+              >
+                {!room ? `Create room (${khz(wanted)})` : sameBand ? "Room already uses this band" : "New room with this band"}
+              </button>
+              <p className="text-white/40">The band is fixed per room: a new band means a new code and the phones must re-join.</p>
+            </div>
+
             <div className="flex gap-2">
               <input
                 value={codeInput}
@@ -342,9 +380,6 @@ export function ServerRadar({ initialCode }: { initialCode: string }) {
               />
               <button type="button" className={chip} disabled={codeInput.length !== 6} onClick={() => setRoom(codeInput)}>
                 Join
-              </button>
-              <button type="button" className={chip} onClick={() => void create()}>
-                New room
               </button>
             </div>
             <p className="num break-all text-white/45">{serverUrl()}</p>
@@ -366,18 +401,16 @@ export function ServerRadar({ initialCode }: { initialCode: string }) {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => (running ? setRunning(false) : void run())}
+                  onClick={() => setRunning((v) => !v)}
                   className={`h-10 flex-1 rounded-full text-[13px] font-semibold ${
                     running ? "border border-[#f87171] bg-[#f87171]/20 text-[#f87171]" : "bg-signal text-ink-0"
                   }`}
                 >
                   {running ? "Stop" : "Run"}
                 </button>
-                {ctl && (
-                  <button type="button" className={chip} disabled={measuring} onClick={() => void measureOnce()}>
-                    {measuring ? "Measuring..." : "Measure once"}
-                  </button>
-                )}
+                <button type="button" className={chip} disabled={measuring} onClick={measureOnce}>
+                  {measuring ? "Measuring..." : "Measure once"}
+                </button>
               </div>
             )}
 
@@ -415,54 +448,6 @@ export function ServerRadar({ initialCode }: { initialCode: string }) {
                     ).toFixed(2)} measurements/s`
                   : "Beeps/s shows after the first round."}
               </p>
-            </div>
-
-            <div className="space-y-2 rounded-xl border border-white/10 p-2">
-              <p className="text-white/45">Chirp band {roomChirp && <span className="num text-white/70">(room: {khz(roomChirp)})</span>}</p>
-              <div className="flex gap-1.5">
-                {(["default", "ultra", "custom"] as const).map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setPreset(k)}
-                    className={`${chip} ${preset === k ? "border-signal text-signal" : ""}`}
-                  >
-                    {k === "default" ? "2-6 kHz" : k === "ultra" ? "17.5-20.5 kHz" : "Custom"}
-                  </button>
-                ))}
-              </div>
-              {preset === "custom" && (
-                <div className="grid grid-cols-2 gap-2 text-white/70">
-                  {(
-                    [
-                      ["f0Hz", "Low Hz"],
-                      ["f1Hz", "High Hz"],
-                      ["durationMs", "Duration ms"],
-                      ["fadeMs", "Fade ms"],
-                    ] as const
-                  ).map(([k, label]) => (
-                    <label key={k} className="flex flex-col gap-0.5">
-                      {label}
-                      <input
-                        type="number"
-                        value={custom[k]}
-                        onChange={(e) => setCustom({ ...custom, [k]: Number(e.target.value) })}
-                        className="num h-8 rounded-lg border border-white/15 bg-white/5 px-2"
-                      />
-                    </label>
-                  ))}
-                </div>
-              )}
-              {wantedProblem && <p className="text-[#fbbf24]">{wantedProblem}</p>}
-              <button
-                type="button"
-                disabled={wantedProblem !== null || sameBand}
-                onClick={() => void create(wanted)}
-                className={`${chip} w-full disabled:opacity-40`}
-              >
-                {sameBand ? "Room already uses this band" : "New room with this band"}
-              </button>
-              <p className="text-white/40">The band is fixed per room: a new band means a new code and the phones must re-join.</p>
             </div>
 
             {members.length > 0 && (
