@@ -28,9 +28,9 @@ function hasWebgl() {
 }
 
 const btn =
-  "h-9 rounded-[6px] border border-line bg-ink-2 px-3 text-[13px] transition-colors duration-150 hover:border-line-strong active:bg-ink-1";
+  "h-9 whitespace-nowrap rounded-[6px] border border-line bg-ink-2 px-3 text-[13px] transition-colors duration-150 hover:border-line-strong active:bg-ink-1";
 const primary =
-  "h-9 rounded-[6px] bg-signal px-3 text-[13px] font-medium text-ink-0 transition-opacity duration-150 hover:opacity-90 active:opacity-80";
+  "h-9 whitespace-nowrap rounded-[6px] bg-signal px-3 text-[13px] font-medium text-ink-0 transition-opacity duration-150 hover:opacity-90 active:opacity-80";
 
 /** Session code that shows the simulator instead of real phones. */
 const DEMO_CODE = "DEMO42";
