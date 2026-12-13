@@ -1,5 +1,5 @@
 import { kindFromLabel, MODELS } from "../devices";
-import type { DeviceSnapshot, DeviceState, RangingSnapshot, RangingSource } from "../types";
+import type { DeviceSnapshot, DeviceState, PairDistance, RangingSnapshot, RangingSource } from "../types";
 import { type ConnectionState, MotionClient } from "./MotionClient";
 import { flatOrientationToQuat } from "./orientation";
 import type { Member, PeerId, SessionCode } from "./protocol";
@@ -14,12 +14,14 @@ const EMIT_MS = 50;
 const SCREEN_COLORS = ["#60a5fa", "#f472b6", "#34d399", "#fbbf24", "#22d3ee", "#f87171", "#a3e635"];
 
 /**
- * The map's data from real phones: members and their Motion from the relay.
- * Distances stay empty until the SDK sends Rounds; the solver then lays devices out in a row.
+ * The map's data from real phones: members and their Motion from the server. Distances come from
+ * the Rounds (`setDistances`); until the first one the solver lays devices out in a row.
  */
 export class RelaySource implements RangingSource {
   private client: MotionClient;
   private members: Member[] = [];
+  private distances: PairDistance[] = [];
+  private chirpListeners = new Set<(deviceId: string) => void>();
   private latest = new Map<PeerId, LiveSample>();
   private colors = new Map<PeerId, string>();
   private listeners = new Set<(s: RangingSnapshot) => void>();
@@ -66,9 +68,20 @@ export class RelaySource implements RangingSource {
     return () => void this.connectionListeners.delete(listener);
   }
 
-  /** No Chirps until the SDK runs Rounds. */
-  subscribeChirps() {
-    return () => {};
+  subscribeChirps(listener: (deviceId: string) => void) {
+    this.chirpListeners.add(listener);
+    return () => void this.chirpListeners.delete(listener);
+  }
+
+  /** Latest measured pair distances (cm), from the Rounds the host runs. */
+  setDistances(distances: PairDistance[]) {
+    this.distances = distances;
+    this.emit();
+  }
+
+  /** A Round finished: draw each device's chirp ring, staggered like the Slots they played in. */
+  pulseChirps(order: string[], slotMs = 120) {
+    order.forEach((id, i) => setTimeout(() => this.chirpListeners.forEach((l) => l(id)), i * slotMs));
   }
 
   getSnapshot() {
@@ -96,6 +109,7 @@ export class RelaySource implements RangingSource {
           isHost: false,
           accel: fresh ? (live?.sample.accel ?? null) : null,
           color: this.colorFor(m.id),
+          mic: m.status === "ready" ? "ready" : "off",
           telemetry: {
             hz: fresh ? (live?.hz ?? 0) : 0,
             ageMs,
@@ -105,7 +119,9 @@ export class RelaySource implements RangingSource {
           },
         };
       });
-    this.snapshot = { t: Date.now(), devices, distances: [] };
+    const present = new Set(devices.map((d) => d.id));
+    const distances = this.distances.filter((d) => present.has(d.a) && present.has(d.b));
+    this.snapshot = { t: Date.now(), devices, distances };
     this.listeners.forEach((l) => l(this.snapshot));
   }
 

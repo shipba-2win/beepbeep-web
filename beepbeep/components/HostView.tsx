@@ -2,7 +2,9 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ServerPanel } from "@/components/radar/ServerRadar";
+import { useRounds } from "@/components/rounds/RoundsProvider";
 import { CheckIcon, CopyIcon, DinoIcon, FactoryIcon, MonitorIcon, QrIcon } from "@/components/bits/Icons";
 import { copy } from "@/lib/copy";
 import { SessionCode } from "@/lib/motion/protocol";
@@ -41,8 +43,25 @@ export function HostView({ code }: { code: string }) {
   const demo = code === DEMO_CODE;
   const valid = SessionCode.safeParse(code).success;
   const sim = useSimulator(demo);
-  const relay = useRelaySource(!demo && valid ? code : null);
+  const live = !demo && valid;
+  const relay = useRelaySource(live ? code : null);
   const source = sim ?? relay;
+  // Rounds for this room: the host starts them, picks the band and gets the distances back.
+  // The controller lives in the layout, so leaving this page does not stop them.
+  const { s: server, attach } = useRounds();
+  useEffect(() => {
+    if (live) attach(code);
+  }, [live, code, attach]);
+  useEffect(() => {
+    relay?.setDistances(server.pairs.map((p) => ({ a: p.a, b: p.b, cm: p.cm, confidence: p.cm === null ? 0 : 1 })));
+  }, [relay, server.pairs]);
+  const readyIds = useRef<string[]>([]);
+  useEffect(() => {
+    readyIds.current = server.ready.map((p) => p.id);
+  });
+  useEffect(() => {
+    if (server.rounds > 0) relay?.pulseChirps(readyIds.current);
+  }, [relay, server.rounds]);
   const hostConnection = useSyncExternalStore(
     (notify) => relay?.subscribeConnection(notify) ?? (() => {}),
     () => relay?.connection ?? "connected",
@@ -175,6 +194,8 @@ export function HostView({ code }: { code: string }) {
             )}
 
             {showInvite && <InvitePanel code={code} onClose={() => setInviteOpen(false)} />}
+
+            {live && <ServerPanel s={server} fixedRoom className="relative" />}
           </div>
 
           {/* Right column: Collapsible DevicePanel + SimPanel */}

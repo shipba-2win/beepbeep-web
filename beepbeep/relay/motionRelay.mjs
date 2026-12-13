@@ -14,8 +14,11 @@ const BUMP_ACCEL_THRESHOLD = 6.5;
 const BUMP_WINDOW_MS = 480;
 const BUMP_COOLDOWN_MS = 3500;
 
-/** Serve the Motion relay on `MOTION_PATH` of an existing HTTP server. Returns live counts for health checks. */
-export function attachMotionRelay(server) {
+/**
+ * Serve the relay on `path` of an existing HTTP server. Returns live counts for health checks.
+ * server.mjs mounts it on DINO_PATH for the Dino side channel; beepbeep-server carries the rest.
+ */
+export function attachMotionRelay(server, { path = MOTION_PATH } = {}) {
   /** @type {Map<string, Map<string, { member: import("../lib/motion/protocol.ts").Member, ws: import("ws").WebSocket | null, dropTimer: NodeJS.Timeout | null, dinoState: import("../lib/motion/protocol.ts").DinoStatePayload | null, lastBumpAt: number }>>} */
   const sessions = new Map();
   /** @type {Map<string, number>} */
@@ -177,7 +180,7 @@ export function attachMotionRelay(server) {
 
   server.on("upgrade", (req, socket, head) => {
     const { pathname } = new URL(req.url ?? "/", "http://x");
-    if (pathname !== MOTION_PATH) return; // not ours: Next handles its own (HMR)
+    if (pathname !== path) return; // not ours: Next handles its own (HMR)
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
   });
 

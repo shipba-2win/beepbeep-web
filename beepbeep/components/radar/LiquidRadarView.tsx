@@ -86,6 +86,8 @@ interface LiquidRadarViewProps {
     selfId: PeerId;
     members: Member[];
     connection: string;
+    /** Measured distance per pair ("a|b", sorted), from the room's Rounds. */
+    pairDistances?: React.RefObject<Map<string, { cm: number | null }>>;
   };
   /** Compact embedded mode hides top navigation header when used inside PhoneView. */
   embedded?: boolean;
@@ -348,9 +350,12 @@ export function LiquidRadarView({
         others.forEach((m, idx) => {
           const pt = mapState.positions.get(m.id);
           const angle = (idx / Math.max(1, others.length)) * Math.PI * 2 - Math.PI / 2;
-          const fallbackRadius = 56;
-          const x = pt && selfPt ? pt.x - selfPt.x : Math.cos(angle) * fallbackRadius;
-          const z = pt && selfPt ? pt.z - selfPt.z : Math.sin(angle) * fallbackRadius;
+          // The measured distance gives the true radius; the direction is not known from one pair.
+          const key = ext.selfId < m.id ? `${ext.selfId}|${m.id}` : `${m.id}|${ext.selfId}`;
+          const measured = ext.pairDistances?.current?.get(key)?.cm ?? null;
+          const radius = measured ?? 56;
+          const x = pt && selfPt ? pt.x - selfPt.x : Math.cos(angle) * radius;
+          const z = pt && selfPt ? pt.z - selfPt.z : Math.sin(angle) * radius;
           inputs.push({
             id: m.id,
             label: m.name,
@@ -358,7 +363,7 @@ export function LiquidRadarView({
             z,
             color: PEER_PALETTE[(idx + 1) % PEER_PALETTE.length],
             isSelf: false,
-            state: m.status === "connected" ? "ready" : "reconnecting",
+            state: m.status === "disconnected" ? "reconnecting" : "ready",
           });
         });
       } else {

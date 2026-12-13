@@ -9,6 +9,9 @@ import { copy } from "@/lib/copy";
 import { attitude, flatOrientationToQuat } from "@/lib/motion/orientation";
 import { SessionCode } from "@/lib/motion/protocol";
 import { useMotionSession } from "@/lib/motion/useMotionSession";
+import { useRounds } from "@/components/rounds/RoundsProvider";
+import type { ServerNode } from "@/components/radar/ServerRadar";
+import { MEASURED_FRESH_MS, useDinoChannel } from "@/lib/dino/useDinoChannel";
 import { rememberSession, useLastSession } from "@/lib/sessionMemory";
 import { dinoAudio } from "./audio";
 import { DinoPhoneView } from "./DinoPhoneView";
@@ -106,6 +109,55 @@ function computePhoneSize(stageW: number, stageH: number) {
   return { w, h };
 }
 
+/**
+ * Card targets from the measured room: live phones in a row along the layout's main axis, each
+ * gap set so `measurePair` reads back the real distance (gap = (cm - 2) * PX_PER_CM). Squeezed
+ * to fit the stage when the room is wider than the screen. Null when fewer than 2 are placed.
+ */
+function layoutFromRounds(
+  nodes: ServerNode[],
+  liveIds: Set<string>,
+  phoneW: number,
+  stageW: number,
+  stageH: number,
+): Map<string, { x: number; y: number }> | null {
+  const placed = nodes.filter((n) => liveIds.has(n.id));
+  if (placed.length < 2) return null;
+  const spanX = Math.max(...placed.map((n) => n.x)) - Math.min(...placed.map((n) => n.x));
+  const spanY = Math.max(...placed.map((n) => n.y)) - Math.min(...placed.map((n) => n.y));
+  const along = spanX >= spanY ? (n: ServerNode) => n.x : (n: ServerNode) => n.y;
+  placed.sort((a, b) => along(a) - along(b));
+
+  const gaps = placed.slice(1).map((n, i) => {
+    const prev = placed[i];
+    const cm = Math.hypot(n.x - prev.x, n.y - prev.y);
+    return Math.max(0, (cm - 2) * PX_PER_CM);
+  });
+  // Live phones the Rounds did not place (no mic yet, just joined) wait at the end of the row,
+  // well out of reach, so they never open a bridge with a measured one.
+  const placedIds = new Set(placed.map((n) => n.id));
+  const waiting = [...liveIds].filter((id) => !placedIds.has(id));
+  const waitGap = (CURIOUS_DIST_CM + 30 - 2) * PX_PER_CM;
+  const cards = placed.length + waiting.length;
+  const room = stageW - 80 - phoneW * cards;
+  const total = gaps.reduce((s, g) => s + g, 0) + waiting.length * waitGap;
+  const squeeze = total > room && total > 0 ? Math.max(0, room) / total : 1;
+
+  const width = phoneW * cards + total * squeeze;
+  let x = stageW / 2 - width / 2 + phoneW / 2;
+  const y = stageH * 0.51;
+  const out = new Map<string, { x: number; y: number }>();
+  placed.forEach((n, i) => {
+    if (i > 0) x += phoneW + gaps[i - 1] * squeeze;
+    out.set(n.id, { x, y });
+  });
+  for (const id of waiting) {
+    x += phoneW + waitGap * squeeze;
+    out.set(id, { x, y });
+  }
+  return out;
+}
+
 function measurePair(
   a: StagePhone,
   b: StagePhone,
@@ -189,7 +241,9 @@ export function DinoStageView() {
     if (typeof window !== "undefined" && window.innerWidth < 768) return "phone";
     return "stage";
   });
-  const [liveSessionMode, setLiveSessionMode] = useState<boolean>(false);
+  // A real session code puts the table in live mode unless the user turned it off.
+  const [liveChoice, setLiveSessionMode] = useState<boolean | null>(null);
+  const liveSessionMode = liveChoice ?? isValidLive;
   const [selectedId, setSelectedId] = useState<string>("phone-bauti");
   const [muted, setMuted] = useState(false);
   const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 1200, h: 760 });
@@ -226,6 +280,33 @@ export function DinoStageView() {
     device: null,
     enabled: liveSessionMode && isValidLive && viewMode === "stage",
   });
+  // The Dino's own messages (states, hand-set distances) go through the web's Dino relay.
+  const dino = useDinoChannel({
+    code: resolvedCode,
+    peerId: liveSession.selfId,
+    name: "Mesa Dino",
+    role: "observer",
+    enabled: liveSessionMode && isValidLive && viewMode === "stage",
+  });
+  const dinoRef = useRef(dino);
+  useEffect(() => {
+    dinoRef.current = dino;
+  }, [dino]);
+
+  // Measured positions: the room's Rounds (they keep running from the host map, or start here).
+  const { s: rounds, attach } = useRounds();
+  useEffect(() => {
+    if (liveSessionMode && isValidLive) attach(resolvedCode);
+  }, [liveSessionMode, isValidLive, resolvedCode, attach]);
+  const roundsRef = useRef(rounds);
+  const lastRoundAt = useRef(0);
+  useEffect(() => {
+    roundsRef.current = rounds;
+  }, [rounds]);
+  useEffect(() => {
+    if (rounds.rounds > 0) lastRoundAt.current = performance.now();
+  }, [rounds.rounds]);
+  const measuring = liveSessionMode && rounds.room === resolvedCode;
 
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasMapRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
@@ -281,6 +362,12 @@ export function DinoStageView() {
   useEffect(() => {
     phoneDimsRef.current = phoneDims;
   }, [phoneDims]);
+  /** Live phone ids on the table, to notice joins and leaves. */
+  const rosterRef = useRef("");
+  const stageSizeRef = useRef(stageSize);
+  useEffect(() => {
+    stageSizeRef.current = stageSize;
+  }, [stageSize]);
 
   // Initialize the 2 starter demo phones centered nicely on the table
   const initDemoPhones = useCallback((w: number, h: number) => {
@@ -330,8 +417,15 @@ export function DinoStageView() {
   // Sync live WebSocket phones onto the stage when Live Session Mode is toggled ON!
   useEffect(() => {
     if (!liveSessionMode || viewMode !== "stage") return;
-    const peers = liveSession.members.filter((m) => m.role === "peer");
-    if (peers.length === 0) return;
+    // A dropped seat (locked phone, closed tab) leaves the table: its card would sit where it was
+    // last and open false bridges with whoever moves there.
+    const peers = liveSession.members.filter((m) => m.role === "peer" && m.status !== "disconnected");
+    if (peers.length === 0) {
+      // Everyone left: back to the demo phones instead of frozen cards.
+      if (phonesRef.current.some((p) => p.isLivePeer)) initDemoPhones(stageSize.w, stageSize.h);
+      rosterRef.current = "";
+      return;
+    }
 
     const existing = new Map(phonesRef.current.map((p) => [p.id, p]));
     const dims = phoneDimsRef.current;
@@ -339,7 +433,7 @@ export function DinoStageView() {
     const cy = stageSize.h * 0.5;
     const nextList: StagePhone[] = peers.slice(0, 4).map((m, idx) => {
       const prev = existing.get(m.id);
-      const dState = liveSession.dinoStates[m.id];
+      const dState = dino.dinoStates[m.id];
       const sp = dState?.species ?? prev?.species ?? speciesForPeer(m.id, idx);
       const dName = dState?.dinoName ?? SPECIES_CATALOG[sp].defaultName;
       if (prev) {
@@ -371,12 +465,44 @@ export function DinoStageView() {
         isLivePeer: true,
       };
     });
+    // Someone joined or left while nobody is measuring: lay the cards out again in a row with
+    // safe gaps. New cards appear in place (no glide), so none passes over another and opens a
+    // bridge by accident. While measuring, the Rounds place them instead.
+    const roster = nextList.map((p) => p.id).join(",");
+    if (roster !== rosterRef.current) {
+      rosterRef.current = roster;
+      if (performance.now() - lastRoundAt.current >= MEASURED_FRESH_MS) {
+        const fresh = new Set(nextList.filter((p) => !existing.has(p.id)).map((p) => p.id));
+        const ordered = [
+          ...nextList.filter((p) => !fresh.has(p.id)).sort((a, b) => a.x - b.x),
+          ...nextList.filter((p) => fresh.has(p.id)),
+        ];
+        const n = ordered.length;
+        const maxGap = (CURIOUS_DIST_CM + 30 - 2) * PX_PER_CM;
+        const free = stageSize.w - 80 - dims.w * n;
+        const gap = n > 1 ? Math.min(maxGap, Math.max(0, free / (n - 1))) : 0;
+        let x = cx - (dims.w * n + gap * (n - 1)) / 2 + dims.w / 2;
+        for (const p of ordered) {
+          p.targetX = x;
+          p.targetY = cy;
+          if (fresh.has(p.id)) {
+            p.x = x;
+            p.y = cy;
+          }
+          x += dims.w + gap;
+        }
+      }
+    }
     phonesRef.current = nextList;
+    const onTable = new Set(nextList.map((p) => p.id));
+    for (const [key, v] of visitsRef.current) {
+      if (!onTable.has(v.travelerId) || !onTable.has(v.hostId)) visitsRef.current.delete(key);
+    }
     setPhoneCount(nextList.length);
     if (!nextList.some((p) => p.id === selectedId) && nextList[0]) {
       setSelectedId(nextList[0].id);
     }
-  }, [liveSessionMode, liveSession.members, liveSession.dinoStates, stageSize.w, stageSize.h, viewMode, selectedId]);
+  }, [liveSessionMode, liveSession.members, dino.dinoStates, stageSize.w, stageSize.h, viewMode, selectedId, initDemoPhones]);
 
   // Preset story animations!
   const applyPreset = useCallback(
@@ -515,6 +641,20 @@ export function DinoStageView() {
         }
       }
 
+      // While the room is being measured, live phones sit where the Rounds put them.
+      if (liveSessionMode && performance.now() - lastRoundAt.current < MEASURED_FRESH_MS) {
+        const liveIds = new Set(list.filter((p) => p.isLivePeer).map((p) => p.id));
+        const targets = layoutFromRounds(roundsRef.current.getNodes(), liveIds, dims.w, stageSizeRef.current.w, stageSizeRef.current.h);
+        if (targets) {
+          for (const p of list) {
+            const t = targets.get(p.id);
+            if (!t || (dragRef.current?.phoneId === p.id && dragRef.current.moved)) continue;
+            p.targetX = t.x;
+            p.targetY = t.y;
+          }
+        }
+      }
+
       // Smoothly glide non-dragged phones toward target coordinates
       for (const p of list) {
         if (dragRef.current?.phoneId === p.id && dragRef.current.moved) continue;
@@ -573,9 +713,11 @@ export function DinoStageView() {
           });
 
           // Broadcast live pair distances to real phones when live session mode is active
+          // Phones prefer their own measured distance while it is fresh, so this only steers them
+          // when nobody is measuring (dragging the cards by hand).
           if (liveSessionMode && a.isLivePeer && b.isLivePeer && now - lastUiSync > 200) {
             const angleDeg = (Math.atan2(b.x - a.x, -(b.y - a.y)) * 180) / Math.PI;
-            liveSessionRef.current.sendRoomDistance({ a: a.id, b: b.id, cm: m.distCm, angleDeg });
+            dinoRef.current.sendRoomDistance({ a: a.id, b: b.id, cm: m.distCm, angleDeg });
           }
 
           // Update nearest neighbor for A and B
@@ -694,33 +836,13 @@ export function DinoStageView() {
               hostBattery: target.telemetry.battery,
               hostPlatform: target.platform,
             });
-            if (liveSessionMode && p.isLivePeer && target.isLivePeer) {
-              liveSessionRef.current.sendDinoEvent({
-                action: "visit_arrive",
-                targetPeerId: target.id,
-                species: info.species,
-                dinoName: info.dinoName,
-                exitEdge: info.exitEdge,
-                enterEdge,
-                laneRatio: laneIn,
-              });
-            }
+            // Real phones run their own visits from the distances they get (measured, or set
+            // here by hand): the table only mirrors them, so it sends no visit events itself.
           },
           onVisitorReturnedOut: (info) => {
             const home = list.find((other) => other.id === info.visitorPeerId);
             if (!home) return;
             bringHomeBackIn(home.world, oppositeEdge(info.exitEdge), info.laneRatio);
-            if (liveSessionMode && home.isLivePeer) {
-              liveSessionRef.current.sendDinoEvent({
-                action: "visit_return",
-                targetPeerId: home.id,
-                species: home.species,
-                dinoName: home.world.homeDino.name,
-                exitEdge: info.exitEdge,
-                enterEdge: oppositeEdge(info.exitEdge),
-                laneRatio: info.laneRatio,
-              });
-            }
           },
         });
 
@@ -835,6 +957,21 @@ export function DinoStageView() {
       }
     }
   };
+
+  if (viewMode === "phone" && isValidLive) {
+    // A real phone needs the microphone and the room's Rounds: that is /phone (Dino is its
+    // first view). This page's own phone mode stays as the offline demo.
+    return (
+      <main className="flex h-dvh w-screen items-center justify-center bg-ink-0 p-6">
+        <Link
+          href={`/phone?code=${resolvedCode}`}
+          className="flex h-12 items-center justify-center rounded-[8px] bg-signal px-5 text-[14px] font-semibold text-ink-0"
+        >
+          Entrar con este celular a {resolvedCode}
+        </Link>
+      </main>
+    );
+  }
 
   if (viewMode === "phone") {
     return (
@@ -1082,6 +1219,21 @@ export function DinoStageView() {
             >
               <span className="state-dot" data-state={liveSessionMode ? "ready" : "connecting"} aria-hidden />
               Sesión · {resolvedCode}
+            </button>
+          )}
+
+          {measuring && (
+            <button
+              type="button"
+              onClick={() => rounds.setRunning((v) => !v)}
+              title={rounds.problem ?? "Mide las distancias reales con sonido y acomoda los celulares en la mesa"}
+              className={`inline-flex h-7 items-center gap-1.5 rounded-[7px] px-2.5 text-[11px] font-semibold transition-colors ${
+                rounds.running
+                  ? "border border-lost/60 bg-lost/15 text-lost"
+                  : "bg-signal text-ink-0 hover:opacity-90"
+              }`}
+            >
+              {rounds.running ? `Parar · ${rounds.rounds}` : `Medir (${rounds.ready.length} listos)`}
             </button>
           )}
         </div>

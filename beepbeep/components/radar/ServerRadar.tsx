@@ -49,7 +49,11 @@ export interface ServerNode {
  * observer: it joins or creates the room, watches it and requests Rounds itself (no microphone,
  * no audio). The radar view reads `getNodes()` every frame; `ServerPanel` renders the controls.
  */
-export function useServerRadar(enabled: boolean, initialCode: string) {
+/**
+ * `seatKey` names where this controller keeps its resume token: two controllers in one tab (the
+ * layout's Rounds and this radar) must not resume each other's seat (4001 never reconnects).
+ */
+export function useServerRadar(enabled: boolean, initialCode: string, seatKey?: string) {
   const [codeInput, setCodeInput] = useState(initialCode);
   const [room, setRoom] = useState<string | null>(null);
   const [autoJoined, setAutoJoined] = useState(false);
@@ -180,6 +184,7 @@ export function useServerRadar(enabled: boolean, initialCode: string) {
         setStatus(s);
         if (s === "replaced") setProblem("Another tab took this seat (4001). Reload to take it back.");
       },
+      seatKey,
     );
     link.current = stop;
     return () => {
@@ -187,7 +192,7 @@ export function useServerRadar(enabled: boolean, initialCode: string) {
       link.current = null;
       stop();
     };
-  }, [room, enabled]);
+  }, [room, enabled, seatKey]);
 
   const members = peers.filter((p) => p.role === "peer");
   const ready = members.filter((p) => p.status === "ready");
@@ -310,13 +315,24 @@ export type ServerRadarState = ReturnType<typeof useServerRadar>;
 const input = "num h-7 rounded-lg border border-white/15 bg-white/5 px-2";
 
 /** Compact glass drawer with the server controls, in the radar's HUD style. */
-export function ServerPanel({ s }: { s: ServerRadarState }) {
+export function ServerPanel({
+  s,
+  className = "absolute left-3 top-16 z-40 sm:left-4 sm:top-[72px]",
+  fixedRoom = false,
+}: {
+  s: ServerRadarState;
+  /** Where the drawer sits; the radar floats it over the canvas. */
+  className?: string;
+  /** The room comes from the page (the host map): no creating, joining or switching rooms here. */
+  fixedRoom?: boolean;
+}) {
   const [open, setOpen] = useState(true);
-  const peerUrl = typeof window === "undefined" ? "" : `${window.location.origin}/peer?code=${s.room ?? ""}`;
+  // /phone joins as a Peer (Chirps) and streams its Motion on the same seat.
+  const peerUrl = typeof window === "undefined" ? "" : `${window.location.origin}/phone?code=${s.room ?? ""}`;
   const names = new Map(s.members.map((p) => [p.id, p.name]));
   const lines = s.pairs.filter((l) => names.has(l.a) && names.has(l.b));
   return (
-    <div className="pointer-events-auto absolute left-3 top-16 z-40 flex max-h-[calc(100dvh-14rem)] w-[min(300px,calc(100vw-1.5rem))] flex-col gap-2 sm:left-4 sm:top-[72px]">
+    <div className={`pointer-events-auto flex max-h-[calc(100dvh-14rem)] w-[min(300px,calc(100vw-1.5rem))] flex-col gap-2 ${className}`}>
       <button type="button" onClick={() => setOpen((v) => !v)} className={`${chip} self-start`}>
         {s.room ?? "Sin sala"} · {s.status} · {s.rounds} {open ? "▾" : "▸"}
       </button>
@@ -378,14 +394,14 @@ export function ServerPanel({ s }: { s: ServerRadarState }) {
           >
             {!s.room ? "Create room" : s.sameBand ? "Room uses this band" : "Apply to room"}
           </button>
-          {s.room && (
+          {s.room && !fixedRoom && (
             <button type="button" className={chip} disabled={s.wantedProblem !== null} onClick={() => void s.create(s.wanted)}>
               New room with this band
             </button>
           )}
           <p className="num text-white/45">{s.roomChirp ? `Room band: ${khz(s.roomChirp)}` : "Pick a band, then create the room."}</p>
 
-          <div className="flex gap-1.5">
+          <div className={fixedRoom ? "hidden" : "flex gap-1.5"}>
             <input
               value={s.codeInput}
               onChange={(e) => s.setCodeInput(e.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, "").slice(0, 6))}
@@ -397,7 +413,7 @@ export function ServerPanel({ s }: { s: ServerRadarState }) {
             </button>
           </div>
 
-          {s.room && (
+          {s.room && !fixedRoom && (
             <div className="flex items-center gap-2.5">
               <div className="rounded-lg bg-white p-1">
                 <QRCodeSVG value={peerUrl} size={64} />

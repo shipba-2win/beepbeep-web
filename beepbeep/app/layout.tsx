@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { Suspense } from "react";
 import { ClickSpark } from "@/components/bits/ClickSpark";
 import { NavigationDock } from "@/components/nav/NavigationDock";
+import { RoundsPill, RoundsProvider } from "@/components/rounds/RoundsProvider";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -28,11 +29,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="bg-ink-0 text-text">
         <ClickSpark>
-          {children}
-          {/* The dock reads the URL (usePathname); outside Suspense that blocks prerendering every route. */}
-          <Suspense fallback={null}>
-            <NavigationDock />
-          </Suspense>
+          {/* Rounds keep running across pages: the layout survives client-side navigation. */}
+          <RoundsProvider>
+            {children}
+            {/* The dock reads the URL (usePathname); outside Suspense that blocks prerendering every route. */}
+            <Suspense fallback={null}>
+              <NavigationDock />
+              <RoundsPill />
+            </Suspense>
+          </RoundsProvider>
         </ClickSpark>
       </body>
     </html>

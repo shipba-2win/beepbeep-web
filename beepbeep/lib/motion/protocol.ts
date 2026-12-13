@@ -11,6 +11,12 @@ import { z } from "zod";
 /** BeepBeep server WebSocket path (see beepbeep-server docs/frontend-migration.md). */
 export const MOTION_PATH = "/ws";
 
+/**
+ * The web server's own relay for what beepbeep-server does not carry: `dino.state`, `dino.event`,
+ * `room.distance` and bump detection. Same origin as the pages (server.mjs), so no extra tunnel.
+ */
+export const DINO_PATH = "/dino-relay";
+
 /** Same alphabet as @beepbeep/protocol's SessionCode. */
 export const SESSION_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const SessionCode = z.string().regex(/^[A-HJ-NP-Z2-9]{6}$/);

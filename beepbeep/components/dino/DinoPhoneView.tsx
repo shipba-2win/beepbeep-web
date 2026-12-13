@@ -308,7 +308,8 @@ export function DinoPhoneView({
         if (externalSession?.platform !== undefined) telemetry.platform = externalSession.platform;
 
         // Resolve nearest neighbor (real session peers first, or solo virtual neighbor if activated)
-        const otherPeers = membersRef.current.filter((m) => m.role === "peer" && m.id !== selfId && m.status === "connected");
+        // "ready" (mic on, measuring) counts as present too; only a dropped seat is skipped.
+        const otherPeers = membersRef.current.filter((m) => m.role === "peer" && m.id !== selfId && m.status !== "disconnected");
         let neighbor: NeighborLink | null = null;
         let hudPeer: HudReadout["nearestPeer"] = null;
 

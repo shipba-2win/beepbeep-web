@@ -14,7 +14,11 @@ export function DevicePanel({ onCollapse }: { onCollapse?: () => void } = {}) {
   const select = useMap((s) => s.select);
   const unplaced = useMap((s) => s.unplaced);
   const devices = snapshot.devices;
-  const ready = devices.filter((d) => d.state === "ready").length;
+  // Real phones: "ready" means it can measure (mic on), not just that it streams motion.
+  const live = devices.some((d) => d.mic !== undefined);
+  const ready = live
+    ? devices.filter((d) => d.mic === "ready").length
+    : devices.filter((d) => d.state === "ready").length;
 
   const move = (dir: 1 | -1) => {
     if (!devices.length) return;
@@ -31,7 +35,7 @@ export function DevicePanel({ onCollapse }: { onCollapse?: () => void } = {}) {
         <div className="flex items-center gap-2">
           <h2 className="text-[14px] font-semibold">{copy.devices}</h2>
           <span className="num rounded-[5px] border border-line bg-ink-0 px-1.5 py-0.5 text-[11px] text-text-dim">
-            {ready}/{devices.length} {copy.readyCount}
+            {ready}/{devices.length} {live ? copy.measureCount : copy.readyCount}
           </span>
         </div>
         {onCollapse && (
@@ -85,6 +89,12 @@ export function DevicePanel({ onCollapse }: { onCollapse?: () => void } = {}) {
                   </span>
                   <span className="flex shrink-0 items-center gap-3">
                     {unplaced.includes(d.id) && <span className="text-[12px] text-text-faint">{copy.unplaced}</span>}
+                    {d.mic === "off" && d.state !== "reconnecting" && (
+                      <span className="flex items-center gap-1.5 text-[12px] text-connecting">
+                        <span className="state-dot" data-state="connecting" aria-hidden />
+                        {copy.micOff}
+                      </span>
+                    )}
                     {d.state === "ready" ? (
                       <span className="text-[12px] text-text-dim">{POSE_LABEL[a.pose]}</span>
                     ) : (

@@ -28,6 +28,11 @@ export interface DeviceSnapshot {
   color?: string;
   /** Live sensor facts from a real device. Absent for simulated devices: never invent them. */
   telemetry?: Telemetry;
+  /**
+   * Whether the device can take part in Rounds (the server counts it ready: mic and speaker on).
+   * Absent for simulated devices.
+   */
+  mic?: "ready" | "off";
 }
 
 export interface Telemetry {
