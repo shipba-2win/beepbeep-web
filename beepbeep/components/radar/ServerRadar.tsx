@@ -3,6 +3,7 @@
 import { createDistanceTracker, NEAR_ULTRASONIC_CHIRP_SPEC } from "@beep-beep/sdk";
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createRoundLoop } from "@/lib/beepbeep/roundLoop";
 import { alignTo, type Positions, positionsOf } from "@/lib/beepbeep/radarModel";
 import { createRoom, type LinkStatus, watch } from "@/lib/beepbeep/screenClient";
 import { describeError, type RoundResult, type ServerPeer, type ServerState } from "@/lib/beepbeep/types";
@@ -67,11 +68,19 @@ export function useServerRadar(enabled: boolean, initialCode: string) {
   const [repeats, setRepeats] = useState(1);
   const [excluded, setExcluded] = useState<string[]>([]);
   const [measuring, setMeasuring] = useState(false);
-  const link = useRef<{ send: (msg: object) => void } | null>(null);
-  const inflight = useRef(false);
-  const repeatsLeft = useRef(0);
+  const link = useRef<{ send: (msg: object) => boolean } | null>(null);
   const subset = useRef<string[] | undefined>(undefined);
-  const requestRound = useRef<() => void>(() => {});
+  const repeatsRef = useRef(3);
+  repeatsRef.current = repeats;
+  // The observer asks for Rounds on its own seat: it never records, plays or unlocks audio.
+  const loop = useRef<ReturnType<typeof createRoundLoop> | null>(null);
+  if (!loop.current) {
+    loop.current = createRoundLoop({
+      send: (msg) => link.current?.send(msg) ?? false,
+      peers: () => subset.current,
+      onBusy: setMeasuring,
+    });
+  }
 
   const target = useRef<Positions>({});
   const phaseStart = useRef<number | null>(null);
@@ -93,16 +102,17 @@ export function useServerRadar(enabled: boolean, initialCode: string) {
     if (!enabled || !room) return;
     target.current = {};
     tracker.current.reset();
-    inflight.current = false;
-    setMeasuring(false);
-    const finish = (again: boolean) => {
-      inflight.current = false;
-      setMeasuring(false);
-      if (again && repeatsLeft.current > 0) {
-        repeatsLeft.current -= 1;
-        requestRound.current();
-      } else repeatsLeft.current = 0;
-    };
+    // Fresh room: drop everything that belonged to the previous one.
+    loop.current?.reset();
+    peersRef.current = [];
+    anchor.current = null;
+    phaseStart.current = null;
+    setPeers([]);
+    setPhase("idle");
+    setPairs([]);
+    setRounds(0);
+    setRoundSec(null);
+    setExcluded([]);
     const stop = watch(
       { code: room },
       (msg) => {
@@ -135,14 +145,15 @@ export function useServerRadar(enabled: boolean, initialCode: string) {
           ]);
           setRounds((n) => n + 1);
           setProblem(null);
-          finish(true);
+          loop.current?.result();
         } else if (msg.type === "round.aborted") {
           phaseStart.current = null;
           setProblem(`Round aborted: ${String(msg.reason)}`);
-          finish(false);
+          loop.current?.failed();
         } else if (msg.type === "error") {
-          setProblem(describeError(String(msg.code)));
-          finish(false);
+          // "busy" and "not-enough-peers" are transient: release and let the next tick retry.
+          if (msg.code !== "busy") setProblem(describeError(String(msg.code)));
+          loop.current?.failed();
         }
       },
       (s) => {
@@ -152,6 +163,7 @@ export function useServerRadar(enabled: boolean, initialCode: string) {
     );
     link.current = stop;
     return () => {
+      loop.current?.reset();
       link.current = null;
       stop();
     };
@@ -160,32 +172,18 @@ export function useServerRadar(enabled: boolean, initialCode: string) {
   const members = peers.filter((p) => p.role === "peer");
   const ready = members.filter((p) => p.status === "ready");
 
-  // The observer asks for Rounds on its own seat: it never records, plays or unlocks audio.
   useEffect(() => {
     const ids = ready.filter((p) => !excluded.includes(p.id)).map((p) => p.id);
     subset.current = excluded.length > 0 ? ids : undefined;
   });
+  const measureOnce = useCallback(() => loop.current?.measure(repeatsRef.current), []);
+
+  // Stop (or leaving server mode) must leave no pending lock and no chained repeats.
   useEffect(() => {
-    requestRound.current = () => {
-      if (!link.current || inflight.current) return;
-      inflight.current = true;
-      setMeasuring(true);
-      link.current.send({ type: "round.request", ...(subset.current ? { peers: subset.current } : {}) });
-      // Never stay locked if the server answers with nothing.
-      setTimeout(() => {
-        if (inflight.current) {
-          inflight.current = false;
-          setMeasuring(false);
-        }
-      }, 20_000);
-    };
-  });
+    if (!enabled || !running) loop.current?.reset();
+  }, [enabled, running]);
 
-  const measureOnce = useCallback(() => {
-    repeatsLeft.current = repeats - 1;
-    requestRound.current();
-  }, [repeats]);
-
+  // Run: measure now, then on every tick. A new interval restarts the timer immediately.
   useEffect(() => {
     if (!enabled || !running || !room) return;
     measureOnce();

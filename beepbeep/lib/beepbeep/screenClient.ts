@@ -26,8 +26,10 @@ export function watch(
   let stopped = false;
   let code = "code" in target ? target.code : null;
 
-  const send = (msg: object) => {
-    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+  const send = (msg: object): boolean => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify(msg));
+    return true;
   };
   const takeSeat = () => send(code ? { type: "session.join", code, ...SEAT } : { type: "session.create", ...SEAT, ...(chirp ? { chirp } : {}) });
 
@@ -84,6 +86,8 @@ export function watch(
     clearTimeout(timer);
     send({ type: "session.leave" });
     ws.close();
+    // A seat left on purpose must not be resumed by the next room's socket.
+    sessionStorage.removeItem(tokenKey);
   };
   // Lets the caller write on the same seat, e.g. an observer asking for a Round.
   return Object.assign(stop, { send });
