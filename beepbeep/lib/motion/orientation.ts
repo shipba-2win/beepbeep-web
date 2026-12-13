@@ -90,3 +90,44 @@ export const POSE_LABEL: Record<Pose, string> = {
   "on-side": "De costado",
   tilted: "Inclinado",
 };
+
+export type Attitude = {
+  /** Degrees the top edge points above the horizon (-90..90). */
+  pitch: number;
+  /** Degrees the right edge is lowered (-90..90): positive = rolled right. */
+  roll: number;
+  /** Compass-style heading of the top edge (or the camera, when standing), 0 = north/-Z, 90 = east/+X. */
+  heading: number;
+  pose: Pose;
+};
+
+const RAD = 180 / Math.PI;
+
+/**
+ * Pitch, roll, heading and pose of a device from its quaternion in the flat model frame
+ * (screen +Y, top -Z, right +X): the frame the map's models and RangingSnapshot use.
+ * One function for real phones and the simulator, so every view reads the same numbers.
+ */
+export function attitude(q: Quat): Attitude {
+  const screen = rotate(q, { x: 0, y: 1, z: 0 });
+  const top = rotate(q, { x: 0, y: 0, z: -1 });
+  const right = rotate(q, { x: 1, y: 0, z: 0 });
+  const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+  // Standing up, the top edge points at the sky and has no heading: use where the camera looks.
+  const dir = Math.abs(top.y) > 0.9 ? { x: -screen.x, z: -screen.z } : { x: top.x, z: top.z };
+  let pose: Pose = "tilted";
+  if (screen.y > 0.8) pose = "face-up";
+  else if (screen.y < -0.8) pose = "face-down";
+  else if (top.y > 0.8) pose = "upright";
+  else if (top.y < -0.8) pose = "upside-down";
+  else if (Math.abs(right.y) > 0.8) pose = "on-side";
+  return {
+    pitch: Math.asin(clamp(top.y)) * RAD,
+    roll: Math.asin(clamp(-right.y)) * RAD,
+    heading: (Math.atan2(dir.x, -dir.z) * RAD + 360) % 360,
+    pose,
+  };
+}
+
+/** [x, y, z, w] tuple, as RangingSnapshot carries it, to a Quat. */
+export const quatOf = ([x, y, z, w]: readonly [number, number, number, number]): Quat => ({ x, y, z, w });

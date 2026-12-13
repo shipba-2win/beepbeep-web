@@ -8,6 +8,8 @@ const lanIps = Object.values(networkInterfaces())
   .map((i) => i!.address);
 
 const nextConfig: NextConfig = {
+  // The map's instruments live bottom-left; keep Next's dev badge out of their way.
+  devIndicators: { position: "bottom-right" },
   allowedDevOrigins: [...lanIps, "*.trycloudflare.com", "*.ngrok-free.app", "*.ngrok.app"],
   experimental: {
     agentFeedback: true,

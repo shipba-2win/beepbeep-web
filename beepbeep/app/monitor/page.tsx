@@ -1,12 +1,6 @@
-import { Suspense } from "react";
-import MonitorView from "./MonitorView";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "BeepBeep · Monitor" };
-
+/** The monitor became the session map; old links land on the home page to create or join one. */
 export default function MonitorPage() {
-  return (
-    <Suspense>
-      <MonitorView />
-    </Suspense>
-  );
+  redirect("/");
 }

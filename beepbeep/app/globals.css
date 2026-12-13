@@ -159,6 +159,14 @@ body {
   white-space: nowrap;
   transition: color 200ms var(--ease-out);
 }
+.range-label {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
 .ruler-label.is-related {
   color: var(--signal);
 }

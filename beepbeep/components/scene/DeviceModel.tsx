@@ -14,6 +14,9 @@ import type { DeviceSnapshot } from "@/lib/types";
 import { DeviceBody } from "../models/DeviceBody";
 
 const corner = new Vector3();
+const top = new Vector3();
+/** Range rings drawn around the selected device, in metres. Real measures, not decoration. */
+const RANGES = [0.25, 0.5, 1];
 /** Above this acceleration (m/s², gravity removed) the phone is being shaken. */
 const SHAKE_ACCEL = 3;
 
@@ -33,6 +36,7 @@ export function DeviceModel({ device, parked }: Props) {
   const body = useRef<Group>(null);
   const ring = useRef<Mesh>(null);
   const floor = useRef<Group>(null);
+  const headingMark = useRef<Group>(null);
   const devices = useMap((s) => s.snapshot.devices);
   const selected = useMap((s) => s.selectedId === device.id);
   const stale = useMap((s) => s.stale.has(device.id));
@@ -82,6 +86,12 @@ export function DeviceModel({ device, parked }: Props) {
     }
     // Rings stay on the floor under the device, whatever its tilt and lift.
     floor.current?.position.set(0, -g.position.y + 0.0002, 0);
+    // Heading mark: where the top edge points (or the camera, when the device stands up).
+    if (headingMark.current) {
+      top.set(0, 0, -1).applyQuaternion(t.quaternion);
+      if (Math.abs(top.y) > 0.9) top.set(0, -1, 0).applyQuaternion(t.quaternion);
+      headingMark.current.rotation.y = -Math.atan2(top.x, -top.z);
+    }
   });
 
   const onClick = (e: { stopPropagation: () => void }) => {
@@ -97,7 +107,16 @@ export function DeviceModel({ device, parked }: Props) {
           <ringGeometry args={[ringRadius * 0.955, ringRadius, 64]} />
           <meshBasicMaterial color={ringColor} transparent opacity={0.35} toneMapped={false} depthWrite={false} />
         </mesh>
+        {!device.isHost && (
+          <group ref={headingMark}>
+            <mesh position={[0, 0, -ringRadius * 1.06]} rotation={[-Math.PI / 2, 0, 0]}>
+              <circleGeometry args={[ringRadius * 0.07, 3, Math.PI / 2]} />
+              <meshBasicMaterial color={ringColor} transparent opacity={dim ? 0.2 : 0.85} toneMapped={false} depthWrite={false} />
+            </mesh>
+          </group>
+        )}
         {selected && <SelectionRing radius={ringRadius * 1.1} />}
+        {selected && placed && <RangeRings />}
       </group>
       <group ref={tilt}>
         <group
@@ -139,6 +158,25 @@ function DeviceTag({
       <span className="scene-tag-name">{device.label}</span>
       {note && <span className="scene-tag-state">{note}</span>}
     </div>
+  );
+}
+
+/** Faint measured circles around the selected device, labelled, so distances read without a ruler. */
+function RangeRings() {
+  return (
+    <>
+      {RANGES.map((r) => (
+        <group key={r}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={0}>
+            <ringGeometry args={[r - 0.0012, r, 128]} />
+            <meshBasicMaterial color={colors.textDim} transparent opacity={0.16} toneMapped={false} depthWrite={false} />
+          </mesh>
+          <Html position={[r * 0.7071, 0, r * 0.7071]} center zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
+            <span className="range-label">{r >= 1 ? `${r} m` : `${r * 100} cm`}</span>
+          </Html>
+        </group>
+      ))}
+    </>
   );
 }
 

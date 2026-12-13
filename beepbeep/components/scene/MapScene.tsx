@@ -13,6 +13,7 @@ import { StudioLight } from "./StudioLight";
 import { DeviceModel } from "./DeviceModel";
 import { DistanceRulers } from "./DistanceRulers";
 import { Floor } from "./Floor";
+import { HudProbe } from "./HudProbe";
 
 const { ACTION } = CameraControlsImpl;
 
@@ -89,6 +90,7 @@ function SceneContents({ source, reduced }: { source: Pick<RangingSource, "subsc
         mouseButtons={{ left: ACTION.TRUCK, middle: ACTION.DOLLY, right: ACTION.ROTATE, wheel: ACTION.DOLLY }}
         touches={{ one: ACTION.TOUCH_TRUCK, two: ACTION.TOUCH_DOLLY_TRUCK, three: ACTION.TOUCH_TRUCK }}
       />
+      <HudProbe controls={controls} />
       <Floor center={[bounds.cx, bounds.cz]} />
       <DistanceRulers />
       {snapshot.devices.map((device) => {

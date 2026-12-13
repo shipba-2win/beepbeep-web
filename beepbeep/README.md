@@ -1,26 +1,24 @@
 # BeepBeep web
 
-Monitor en vivo de los celulares de una **Session**: estado de conexión, info del dispositivo y su orientación en 3D (giroscopio).
+Mapa en vivo de los dispositivos de una **Session**: dónde está cada uno (distancias medidas con sonido), cómo está orientado (giroscopio) y si está sano (conexión). Diseño: `../DESIGN.md`.
 
 ## Correr
 
 ```sh
 npm install
 npm run dev        # Next + relay WebSocket /motion en http://localhost:3000
-npm test           # vitest: solver + matemática de orientación
+npm test           # vitest: solver + matemática de orientación y actitud
 npm run typecheck
 npm run lint
 ```
 
 | Ruta | Qué es |
 | --- | --- |
-| `/` | Inicio: unirse a una sesión por código |
-| `/s/K7PX2M` | **Mapa** de la sesión: celulares reales a tamaño real, con su giroscopio y su estado. "Copiar link para celulares" copia el link de `/phone`. |
+| `/` | Inicio: crear una sesión, unirse con un código, o entrar como celular |
+| `/s/K7PX2M` | **Mapa** de la sesión (host): dispositivos a tamaño real, distancias, rumbo y actitud de cada uno. "Invitar" muestra QR, código y link para los celulares. |
 | `/s/DEMO42` | El mismo mapa con el simulador (panel "Simulador"). |
-| `/monitor` | Crea una sesión (código de 6 letras) y muestra los celulares en 3D + panel de estado. QR para unirse. |
-| `/monitor?code=K7PX2M` | Monitor de una sesión existente (se pueden abrir varios). |
-| `/monitor?mock=4` | Monitor con 4 celulares simulados, sin server ni celulares. |
-| `/phone?code=K7PX2M` | Lo abre el celular: pide permiso al giroscopio y transmite a 20 Hz. |
+| `/phone?code=K7PX2M` | Lo abre el celular: pide permiso al sensor de movimiento, transmite a 20 Hz y muestra su propia actitud. |
+| `/models` | Vitrina de los modelos 3D. |
 
 ## Probar con celulares reales
 
@@ -32,23 +30,21 @@ npm run dev
 npx cloudflared tunnel --url http://localhost:3000
 ```
 
-Abrí `https://<algo>.trycloudflare.com/s/<CÓDIGO>` (mapa) o `/monitor` (debug, con QR) en la laptop, y en cada celular `/phone?code=<CÓDIGO>`. La página y el WebSocket van por el mismo puerto, así que alcanza con un solo túnel. `next.config.ts` ya permite `*.trycloudflare.com` y ngrok.
+Abrí `https://<algo>.trycloudflare.com/` en la laptop y tocá "Crear sesión". En el mapa, "Invitar" muestra el QR para los celulares. La página y el WebSocket van por el mismo puerto, así que alcanza con un solo túnel.
 
-- **iPhone**: al tocar "Empezar" pide permiso de movimiento. Hay que aceptarlo, si no no llegan datos.
-- La pantalla tiene que quedar prendida (se pide Wake Lock); si el celular se bloquea, el monitor lo marca "Sin datos".
-- "Ignorar brújula" pone el yaw (alpha) en 0: sirve porque cada celular tiene su propio norte.
+- **iPhone**: al tocar "Empezar a transmitir" pide permiso de movimiento. Hay que aceptarlo.
+- La pantalla del celular tiene que quedar prendida (se pide Wake Lock); si se bloquea, el mapa lo marca "Conectando" hasta que vuelvan los datos.
 
 ## Cómo está armado
 
-- `lib/motion/protocol.ts`: mensajes de Motion (zod). **Temporal**: el protocolo del SDK todavía no tiene orientación. Ver `../docs/proposals/peer-motion.md`.
-- `server.mjs`: server de dev = Next + relay en memoria en `/motion` (sesiones por código, el asiento se guarda 60 s al desconectarse, heartbeat cada 15 s).
-- `lib/motion/useMotionSession.ts`: hook con reconexión con backoff (`connecting` / `connected` / `reconnecting` / `closed`, los mismos nombres que `ConnectionState` del SDK) y modo `mock`.
-- `lib/motion/orientation.ts`: alpha/beta/gamma → cuaternión y pose ("Boca arriba", "De pie", …). Con tests.
-- `lib/motion/relaySource.ts`: `RangingSource` que alimenta el mapa con los celulares reales del relay (sin distancias hasta que el SDK mande Rounds).
-- `components/scene/DeviceModel.tsx`: el celular del mapa (pantalla de color, notch, cámara, anillo, tiembla al sacudirlo), a tamaño real.
-- `components/motion/PhoneScene.tsx` (solo `/monitor`): escena three.js / react-three-fiber; cada celular interpola (slerp) entre muestras y "tiembla" cuando hay aceleración.
+- **Datos**: el mapa consume `RangingSource` (`lib/types.ts`). Hay dos: `lib/sim/simulator.ts` (DEMO42) y `lib/motion/relaySource.ts` (celulares reales vía el relay). El solver (`lib/solver`) ubica los dispositivos con las distancias.
+- **Actitud**: `lib/motion/orientation.ts` → `attitude(q)` da inclinación, alabeo, rumbo y posición desde el cuaternión. La usan el panel, el anillo del mapa y `/phone`, así todos leen los mismos números. Con tests.
+- **Escena** (`components/scene`): modelos por tipo de dispositivo, reglas de distancia, anillo de identidad con marca de rumbo, anillos de rango (25 cm / 50 cm / 1 m) alrededor del seleccionado, chirps.
+- **Overlay** (`components/ui`): `DevicePanel` (lista + instrumento de actitud + distancias), `Hud` (brújula de cámara, barra de escala, línea de estado), `InvitePanel` (QR), `AttitudeIndicator`.
+- **Relay temporal**: `server.mjs` = Next + relay en memoria en `/motion`; `lib/motion/protocol.ts` (zod). El protocolo del SDK todavía no tiene orientación: ver `../docs/proposals/peer-motion.md`.
+- Textos en `lib/copy.ts`.
 
 ## Pendiente / integración con el SDK
 
-1. Cuando el SDK agregue `peer.motion`, cambiar `useMotionSession` para usar la `BeepBeepSession` del SDK (mismo `peerId` que en las Rounds) y borrar el relay de `server.mjs`.
-2. Usar `round.result.distances` para ubicar los celulares en la escena (hoy están en círculo).
+1. Cuando el SDK agregue `peer.motion`, cambiar `MotionClient` por la `BeepBeepSession` del SDK (mismo `peerId` que en las Rounds) y borrar el relay de `server.mjs`.
+2. Pasar `round.result.distances` a `RelaySource`: el solver ya ubica los dispositivos en cuanto hay distancias.

@@ -50,7 +50,7 @@ function RingMesh({ ring }: { ring: Ring }) {
     const t = Math.min((performance.now() / 1000 - ring.born) / LIFE, 1);
     const eased = 1 - Math.pow(1 - t, 3);
     m.scale.setScalar(Math.max(eased * REACH, 0.001));
-    (m.material as MeshBasicMaterial).opacity = (1 - t) * 0.28;
+    (m.material as MeshBasicMaterial).opacity = (1 - t) * (1 - t) * 0.22;
   });
   return (
     <mesh ref={mesh} position={[ring.x, 0.003, ring.z]} rotation={[-Math.PI / 2, 0, 0]}>

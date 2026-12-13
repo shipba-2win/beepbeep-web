@@ -2,7 +2,8 @@ import { kindFromLabel, MODELS } from "../devices";
 import type { DeviceSnapshot, DeviceState, RangingSnapshot, RangingSource } from "../types";
 import { type ConnectionState, MotionClient } from "./MotionClient";
 import { flatOrientationToQuat } from "./orientation";
-import type { Member, MotionSample, PeerId, SessionCode } from "./protocol";
+import type { Member, PeerId, SessionCode } from "./protocol";
+import { type LiveSample, recordSample } from "./samples";
 
 /** A sample older than this means the phone stopped streaming (locked, backgrounded). */
 export const STALE_MS = 1500;
@@ -19,7 +20,7 @@ const SCREEN_COLORS = ["#60a5fa", "#f472b6", "#34d399", "#fbbf24", "#22d3ee", "#
 export class RelaySource implements RangingSource {
   private client: MotionClient;
   private members: Member[] = [];
-  private latest = new Map<PeerId, { sample: MotionSample; at: number }>();
+  private latest = new Map<PeerId, LiveSample>();
   private colors = new Map<PeerId, string>();
   private listeners = new Set<(s: RangingSnapshot) => void>();
   private connectionListeners = new Set<(s: ConnectionState) => void>();
@@ -38,7 +39,7 @@ export class RelaySource implements RangingSource {
         this.members = m;
         this.emit();
       }),
-      this.client.on("motion", (peerId, sample) => this.latest.set(peerId, { sample, at: performance.now() })),
+      this.client.on("motion", (peerId, sample) => recordSample(this.latest, peerId, sample)),
       this.client.on("connection", (c) => {
         this.connection = c;
         this.connectionListeners.forEach((l) => l(c));
@@ -80,7 +81,8 @@ export class RelaySource implements RangingSource {
       .filter((m) => m.role === "peer")
       .map((m): DeviceSnapshot => {
         const live = this.latest.get(m.id);
-        const fresh = live !== undefined && now - live.at < STALE_MS;
+        const ageMs = live ? now - live.receivedAt : Infinity;
+        const fresh = ageMs < STALE_MS;
         const o = live?.sample.orientation;
         const q = o ? flatOrientationToQuat(o.alpha, o.beta, o.gamma) : { x: 0, y: 0, z: 0, w: 1 };
         const kind = kindFromLabel(`${m.device?.label ?? ""} ${m.name}`);
@@ -94,6 +96,13 @@ export class RelaySource implements RangingSource {
           isHost: false,
           accel: fresh ? (live?.sample.accel ?? null) : null,
           color: this.colorFor(m.id),
+          telemetry: {
+            hz: fresh ? (live?.hz ?? 0) : 0,
+            ageMs,
+            battery: m.device?.battery ?? null,
+            rotationRate: fresh ? (live?.sample.rotationRate ?? null) : null,
+            platform: m.device?.label ?? null,
+          },
         };
       });
     this.snapshot = { t: Date.now(), devices, distances: [] };

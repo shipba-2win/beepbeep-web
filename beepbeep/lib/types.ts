@@ -26,6 +26,21 @@ export interface DeviceSnapshot {
   accel?: number | null;
   /** Colour of the lit screen, so the same phone keeps its colour in every view. */
   color?: string;
+  /** Live sensor facts from a real device. Absent for simulated devices: never invent them. */
+  telemetry?: Telemetry;
+}
+
+export interface Telemetry {
+  /** Motion samples per second actually received. */
+  hz: number;
+  /** Milliseconds since the last Motion sample. */
+  ageMs: number;
+  /** 0 to 1, when the browser exposes the Battery API. */
+  battery: number | null;
+  /** Rotation rate magnitude, degrees per second. */
+  rotationRate: number | null;
+  /** Best-effort platform label, e.g. "Android 14 · Pixel 8". */
+  platform: string | null;
 }
 
 /** One pair distance. `cm: null` means the pair was not detected this round. */

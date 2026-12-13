@@ -1,21 +1,28 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ConnectionBadge } from "@/components/motion/ConnectionBadge";
+import { AttitudeIndicator } from "@/components/ui/AttitudeIndicator";
+import { Mark } from "@/components/ui/Mark";
+import { copy } from "@/lib/copy";
 import { readBattery, readDeviceInfo, requestMotionPermission } from "@/lib/motion/device";
-import { POSE_LABEL, poseOf } from "@/lib/motion/orientation";
+import { attitude, flatOrientationToQuat, POSE_LABEL } from "@/lib/motion/orientation";
 import { type DeviceInfo, type MotionSample, SessionCode } from "@/lib/motion/protocol";
-import { useMotionSession } from "@/lib/motion/useMotionSession";
+import { type ConnectionState, useMotionSession } from "@/lib/motion/useMotionSession";
 
-/** Sample rate sent to the server. Orientation events fire at ~60 Hz; 20 Hz looks smooth after slerp. */
+/** Sample rate sent to the server. Orientation events fire at ~60 Hz; 20 Hz looks smooth after damping. */
 const SEND_HZ = 20;
 const NAME_KEY = "beepbeep.name";
 const noopSubscribe = () => () => {};
+const sanitize = (v: string) => v.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, "").slice(0, 6);
+
+const input =
+  "h-11 w-full rounded-[6px] border border-line bg-ink-2 px-3 text-[16px] placeholder:text-text-faint";
 
 export default function PhoneView() {
   const params = useSearchParams();
-  const [code, setCode] = useState(params.get("code")?.toUpperCase() ?? "");
+  const [code, setCode] = useState(sanitize(params.get("code") ?? ""));
   const storedName = useSyncExternalStore(
     noopSubscribe,
     () => localStorage.getItem(NAME_KEY) ?? "",
@@ -31,13 +38,11 @@ export default function PhoneView() {
 
   async function start() {
     setProblem(null);
-    if (!window.isSecureContext) {
-      setProblem("Los sensores solo funcionan con HTTPS. Abrí esta página por el túnel https (ver README).");
-    }
+    if (!window.isSecureContext) setProblem(copy.phone.insecure);
     // Must run inside the tap handler: iOS only shows the prompt from a user gesture.
     const permission = await requestMotionPermission();
-    if (permission === "denied") setProblem("Sin permiso para el giroscopio. Revisá los permisos del navegador.");
-    if (permission === "unsupported") setProblem("Este navegador no expone el giroscopio.");
+    if (permission === "denied") setProblem(copy.phone.denied);
+    if (permission === "unsupported") setProblem(copy.phone.unsupported);
     localStorage.setItem(NAME_KEY, name);
     setDevice(await readDeviceInfo(permission === "granted"));
     setStarted(true);
@@ -45,37 +50,49 @@ export default function PhoneView() {
 
   if (!started) {
     return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-4 p-6">
-        <h1 className="text-2xl font-bold">Unirme como celular</h1>
-        <label className="flex flex-col gap-1 text-sm">
-          Código de sesión
-          <input
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-3 font-mono text-2xl uppercase tracking-widest"
-            value={code}
-            maxLength={6}
-            autoCapitalize="characters"
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="K7PX2M"
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Nombre
-          <input
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-3"
-            value={name}
-            maxLength={40}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Celu de Bauti"
-          />
-        </label>
-        <button
-          type="button"
-          disabled={!validCode || !name.trim()}
-          onClick={start}
-          className="rounded-xl bg-emerald-500 px-4 py-4 text-lg font-semibold text-black disabled:opacity-40"
+      <main className="flex h-dvh items-center justify-center overflow-y-auto p-6">
+        <form
+          className="w-full max-w-[380px] space-y-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (validCode && name.trim()) start();
+          }}
         >
-          Empezar
-        </button>
+          <Link href="/" className="flex items-center gap-2 text-[14px] font-medium">
+            <Mark />
+            {copy.appName}
+          </Link>
+          <h1 className="text-[20px] font-medium">{copy.phone.title}</h1>
+          <label className="block space-y-2">
+            <span className="text-[12px] text-text-dim">{copy.session}</span>
+            <input
+              className={`${input} num tracking-[0.24em]`}
+              value={code}
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setCode(sanitize(e.target.value))}
+              placeholder="K7PX2M"
+            />
+          </label>
+          <label className="block space-y-2">
+            <span className="text-[12px] text-text-dim">{copy.phone.name}</span>
+            <input
+              className={input}
+              value={name}
+              maxLength={40}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={copy.phone.namePlaceholder}
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={!validCode || !name.trim()}
+            className="h-12 w-full rounded-[6px] bg-signal text-[14px] font-medium text-ink-0 transition-opacity duration-150 hover:opacity-90 disabled:opacity-40"
+          >
+            {copy.phone.start}
+          </button>
+        </form>
       </main>
     );
   }
@@ -130,7 +147,7 @@ function Streaming({
       setLast(sample);
     }, 1000 / SEND_HZ);
 
-    // Battery changes slowly; refresh it now and then so the monitor stays honest.
+    // Battery changes slowly; refresh it now and then so the map stays honest.
     const battery = setInterval(async () => {
       const level = await readBattery();
       setDevice((d) => (d && d.battery !== level ? { ...d, battery: level } : d));
@@ -147,36 +164,73 @@ function Streaming({
   useWakeLock();
 
   const o = last?.orientation;
+  const a = o ? attitude(flatOrientationToQuat(o.alpha, o.beta, o.gamma)) : null;
+  const streaming = session.connection === "connected" && a !== null;
+
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col gap-4 p-6">
-      <div className="flex items-center justify-between">
-        <ConnectionBadge state={session.connection} />
-        <span className="font-mono text-lg tracking-widest text-slate-400">{code}</span>
+    <main className="h-dvh overflow-y-auto">
+    <div className="mx-auto flex min-h-dvh w-full max-w-[420px] flex-col gap-6 p-5">
+      <header className="flex h-11 items-center justify-between">
+        <span className="flex items-center gap-2 text-[14px] font-medium">
+          <Mark />
+          {name}
+        </span>
+        <span className="num text-[14px] tracking-[0.14em] text-text-dim">{code}</span>
+      </header>
+
+      <ConnectionLine state={session.connection} streaming={streaming} />
+
+      {problem && !a && <p className="rounded-[6px] border border-line bg-ink-1 p-3 text-[13px] text-connecting">{problem}</p>}
+
+      <div className="flex flex-1 flex-col items-center justify-center gap-6">
+        {a ? (
+          <>
+            <AttitudeIndicator attitude={a} color="var(--signal)" size={280} />
+            <p className="text-[28px] font-medium leading-none">{POSE_LABEL[a.pose]}</p>
+            <dl className="grid w-full grid-cols-3 divide-x divide-line rounded-[10px] border border-line bg-ink-1">
+              <Readout label={copy.pitch} value={`${signed(a.pitch)}°`} />
+              <Readout label={copy.roll} value={`${signed(a.roll)}°`} />
+              <Readout label={copy.heading} value={`${Math.round(a.heading).toString().padStart(3, "0")}°`} />
+            </dl>
+          </>
+        ) : (
+          <p className="text-center text-text-dim">{copy.phone.waiting}</p>
+        )}
       </div>
-      <h1 className="text-3xl font-bold">{name}</h1>
-      {problem && !o && <p className="rounded-lg bg-amber-900/60 p-3 text-sm text-amber-100">{problem}</p>}
-      {o ? (
-        <>
-          <p className="text-5xl font-bold">{POSE_LABEL[poseOf(o.alpha, o.beta, o.gamma)]}</p>
-          <dl className="grid grid-cols-3 gap-2 text-center font-mono">
-            {(["alpha", "beta", "gamma"] as const).map((k) => (
-              <div key={k} className="rounded-lg bg-slate-900 p-3">
-                <dt className="text-xs text-slate-500">{k}</dt>
-                <dd className="text-xl">{o[k].toFixed(0)}°</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="text-sm text-slate-400">Girá, inclinalo o dalo vuelta: el monitor lo muestra en 3D.</p>
-        </>
-      ) : (
-        <p className="text-slate-400">Esperando datos del giroscopio… mové el celular.</p>
-      )}
-      <p className="mt-auto text-xs text-slate-600">
-        {device?.label} · id {session.selfId}. Dejá la pantalla prendida: si se bloquea, deja de transmitir.
+
+      <p className="text-center text-[12px] text-text-faint">
+        {device?.label ? `${device.label} · ` : ""}
+        {copy.phone.keepOn}
       </p>
+    </div>
     </main>
   );
 }
+
+function ConnectionLine({ state, streaming }: { state: ConnectionState; streaming: boolean }) {
+  const dot = state === "connected" ? (streaming ? "ready" : "connecting") : state === "closed" ? "lost" : state;
+  return (
+    <p className="flex items-center gap-2 text-[13px] text-text-dim" role="status">
+      <span className="state-dot" data-state={dot} aria-hidden />
+      {copy.phone.connection[state]}
+    </p>
+  );
+}
+
+function Readout({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="px-3 py-3 text-center">
+      <dt className="text-[12px] text-text-dim">{label}</dt>
+      <dd className="num mt-1 text-[20px]">{value}</dd>
+    </div>
+  );
+}
+
+
+const signed = (n: number) => {
+  const r = Math.round(n);
+  return r > 0 ? `+${r}` : `${r}`;
+};
 
 /** Keep the screen on while streaming; a locked phone stops firing sensor events. */
 function useWakeLock() {
