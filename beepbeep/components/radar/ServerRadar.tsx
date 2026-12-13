@@ -22,6 +22,8 @@ function chirpProblem(c: Chirp): string | null {
   if (c.fadeMs * 2 > c.durationMs) return "Fades must fit in the duration.";
   return null;
 }
+const sameChirp = (a: Chirp | null, b: Chirp | null) =>
+  a !== null && b !== null && a.f0Hz === b.f0Hz && a.f1Hz === b.f1Hz && a.durationMs === b.durationMs && a.fadeMs === b.fadeMs;
 const khz = (c: Chirp) => `${(Math.min(c.f0Hz, c.f1Hz) / 1000).toFixed(1)}-${(Math.max(c.f0Hz, c.f1Hz) / 1000).toFixed(1)} kHz, ${c.durationMs} ms`;
 
 interface PairLine {
@@ -69,6 +71,8 @@ export function useServerRadar(enabled: boolean, initialCode: string) {
   const [excluded, setExcluded] = useState<string[]>([]);
   const [measuring, setMeasuring] = useState(false);
   const link = useRef<{ send: (msg: object) => boolean } | null>(null);
+  // A band change sent to the live room and not yet confirmed by a session.state.
+  const pendingChirp = useRef<{ chirp: Chirp; tries: number } | null>(null);
   const subset = useRef<string[] | undefined>(undefined);
   const repeatsRef = useRef(3);
   repeatsRef.current = repeats;
@@ -121,6 +125,10 @@ export function useServerRadar(enabled: boolean, initialCode: string) {
           setPeers(st.peers);
           peersRef.current = st.peers;
           setRoomChirp(st.chirp ?? null);
+          if (pendingChirp.current && sameChirp(pendingChirp.current.chirp, st.chirp ?? null)) {
+            setProblem(`Room ${room} now uses ${khz(pendingChirp.current.chirp)}. Phones follow on their own; press Run.`);
+            pendingChirp.current = null;
+          }
           const ph = st.round?.phase ?? "idle";
           setPhase(ph);
           // Observers never see round.start, so time a Round from its first phase to its result.
@@ -150,6 +158,18 @@ export function useServerRadar(enabled: boolean, initialCode: string) {
           phaseStart.current = null;
           setProblem(`Round aborted: ${String(msg.reason)}`);
           loop.current?.failed();
+        } else if (msg.type === "error" && msg.inReplyTo === "session.chirp") {
+          // A Round was still running: wait for it to end and ask again.
+          const pending = pendingChirp.current;
+          if (msg.code === "busy" && pending && pending.tries < 8) {
+            pending.tries += 1;
+            setTimeout(() => {
+              if (pendingChirp.current === pending) link.current?.send({ type: "session.chirp", chirp: pending.chirp });
+            }, 800);
+          } else {
+            pendingChirp.current = null;
+            setProblem(describeError(String(msg.code)));
+          }
         } else if (msg.type === "error") {
           // "busy" and "not-enough-peers" are transient: release and let the next tick retry.
           if (msg.code !== "busy") setProblem(describeError(String(msg.code)));
@@ -195,7 +215,20 @@ export function useServerRadar(enabled: boolean, initialCode: string) {
   const wantedProblem = chirpProblem(wanted);
   const sameBand = roomChirp !== null && JSON.stringify(roomChirp) === JSON.stringify(wanted);
 
-  /** The Chirp Spec is fixed per Session: a new band means a new room, so the devices must re-join. */
+  /** Switch the band of the live room: every device follows through `session.state`, nobody re-joins. */
+  const applyToRoom = (chirp: Chirp) => {
+    if (!room) return;
+    setRunning(false);
+    loop.current?.reset();
+    pendingChirp.current = { chirp, tries: 0 };
+    if (link.current?.send({ type: "session.chirp", chirp })) setProblem(`Applying ${khz(chirp)} to room ${room}...`);
+    else {
+      pendingChirp.current = null;
+      setProblem("Not connected to the room yet.");
+    }
+  };
+
+  /** A new room is the other way: it keeps the old room untouched and gives the phones a new code. */
   const create = async (chirp: Chirp) => {
     setRunning(false);
     try {
@@ -267,6 +300,7 @@ export function useServerRadar(enabled: boolean, initialCode: string) {
     wantedProblem,
     sameBand,
     create,
+    applyToRoom,
     pairs,
   };
 }
@@ -339,12 +373,17 @@ export function ServerPanel({ s }: { s: ServerRadarState }) {
           <button
             type="button"
             disabled={s.wantedProblem !== null || (s.room !== null && s.sameBand)}
-            onClick={() => void s.create(s.wanted)}
+            onClick={() => (s.room ? s.applyToRoom(s.wanted) : void s.create(s.wanted))}
             className="h-8 rounded-full bg-signal text-[12px] font-semibold text-ink-0 disabled:opacity-40"
           >
-            {!s.room ? "Create room" : s.sameBand ? "Room uses this band" : "New room, this band"}
+            {!s.room ? "Create room" : s.sameBand ? "Room uses this band" : "Apply to room"}
           </button>
-          <p className="num text-white/45">{s.roomChirp ? `Room band: ${khz(s.roomChirp)}` : "Band is fixed per room."}</p>
+          {s.room && (
+            <button type="button" className={chip} disabled={s.wantedProblem !== null} onClick={() => void s.create(s.wanted)}>
+              New room with this band
+            </button>
+          )}
+          <p className="num text-white/45">{s.roomChirp ? `Room band: ${khz(s.roomChirp)}` : "Pick a band, then create the room."}</p>
 
           <div className="flex gap-1.5">
             <input
