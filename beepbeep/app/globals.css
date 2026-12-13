@@ -42,6 +42,7 @@ body {
   font-size: 14px;
   line-height: 1.45;
   overflow: hidden;
+  scroll-behavior: smooth;
 }
 
 ::selection {
@@ -114,6 +115,75 @@ body {
   }
 }
 
+/* React Bits inspired kinetic primitives */
+.blur-word {
+  opacity: 0;
+  filter: blur(10px);
+  transform: translateY(10px);
+  animation: blur-reveal 560ms var(--ease-out) forwards;
+}
+
+@keyframes blur-reveal {
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translateY(0);
+  }
+}
+
+.star-border-shell {
+  background: var(--line);
+}
+
+.star-border-beam {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 240deg,
+    rgba(198, 241, 53, 0.25) 290deg,
+    var(--signal) 335deg,
+    transparent 360deg
+  );
+  animation: star-spin 4.5s linear infinite;
+}
+
+@keyframes star-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sonar-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sonar-expand 2.6s var(--ease-out) infinite;
+}
+
+@keyframes sonar-expand {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.acoustic-bar {
+  transform-origin: bottom;
+  animation: acoustic-eq 1.15s ease-in-out infinite alternate;
+}
+
+@keyframes acoustic-eq {
+  0% {
+    transform: scaleY(0.28);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
 .identity-dot {
   display: inline-block;
   width: 8px;
@@ -175,8 +245,19 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .state-dot[data-state="reconnecting"]::after {
+  .state-dot[data-state="reconnecting"]::after,
+  .star-border-beam,
+  .sonar-ring,
+  .acoustic-bar {
     animation: none;
+  }
+  .blur-word {
+    animation: none;
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+  .state-dot[data-state="reconnecting"]::after {
     opacity: 0.6;
     transform: scale(1.1);
   }

@@ -1,6 +1,11 @@
 import { create } from "zustand";
+import { quatOf, stabilize, type Quat } from "./motion/orientation";
 import { solveLayout, type Layout, type Point } from "./solver/layout";
 import type { PairDistance, RangingSnapshot } from "./types";
+
+/** How the camera looks at the room. */
+export type ViewMode = "perspective" | "top" | "side" | "follow" | "orbit";
+export const VIEW_MODES: ViewMode[] = ["perspective", "top", "side", "follow", "orbit"];
 
 export interface MapState {
   snapshot: RangingSnapshot;
@@ -12,13 +17,19 @@ export interface MapState {
   layoutMode: Layout["mode"];
   stress: number;
   selectedId: string | null;
-  topView: boolean;
+  view: ViewMode;
   ingest: (snapshot: RangingSnapshot) => void;
   select: (id: string | null) => void;
-  setTopView: (v: boolean) => void;
+  setView: (v: ViewMode) => void;
 }
 
 const empty: RangingSnapshot = { t: 0, devices: [], distances: [] };
+
+/** A device moves on the map only when the solver places it this far (cm) from where it is drawn. */
+const MOVE_THRESHOLD_CM = 2.5;
+
+/** Filtered orientation per device, carried between snapshots. */
+const steady = new Map<string, Quat>();
 
 export const useMap = create<MapState>((set, get) => ({
   snapshot: empty,
@@ -28,15 +39,31 @@ export const useMap = create<MapState>((set, get) => ({
   layoutMode: "row",
   stress: 0,
   selectedId: null,
-  topView: false,
+  view: "perspective",
 
-  ingest(snapshot) {
+  ingest(raw) {
+    // Sensor noise out before anything reads it: the models, the panel and the instruments.
+    const snapshot: RangingSnapshot = {
+      ...raw,
+      devices: raw.devices.map((d) => {
+        const q = stabilize(steady.get(d.id) ?? null, quatOf(d.orientation));
+        steady.set(d.id, q);
+        return { ...d, orientation: [q.x, q.y, q.z, q.w] as const };
+      }),
+    };
+    for (const id of steady.keys()) if (!raw.devices.some((d) => d.id === id)) steady.delete(id);
+
     const prev = get().positions;
     const live = snapshot.devices.filter((d) => d.state === "ready").map((d) => d.id);
     const lookup = distanceLookup(snapshot.distances);
     const layout = solveLayout(live, lookup, prev);
 
-    const positions = new Map(layout.positions);
+    // Hysteresis: centimetre-level measurement noise must not slide devices around.
+    const positions = new Map<string, Point>();
+    for (const [id, p] of layout.positions) {
+      const last = prev.get(id);
+      positions.set(id, last && Math.hypot(p.x - last.x, p.z - last.z) < MOVE_THRESHOLD_CM ? last : p);
+    }
     const stale = new Set<string>();
     const unplaced = [...layout.unplaced];
     for (const d of snapshot.devices) {
@@ -61,7 +88,7 @@ export const useMap = create<MapState>((set, get) => ({
   },
 
   select: (selectedId) => set({ selectedId }),
-  setTopView: (topView) => set({ topView }),
+  setView: (view) => set({ view }),
 }));
 
 function distanceLookup(distances: PairDistance[]) {

@@ -1,6 +1,15 @@
-import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { MonitorView } from "@/components/monitor/MonitorView";
 
-/** The monitor became the session map; old links land on the home page to create or join one. */
+export const metadata = {
+  title: "BeepBeep · Centro de Monitoreo",
+  description: "Supervisión en vivo de dispositivos, matriz de distancias y telemetría de orientación.",
+};
+
 export default function MonitorPage() {
-  redirect("/");
+  return (
+    <Suspense fallback={<main className="h-dvh bg-ink-0" />}>
+      <MonitorView />
+    </Suspense>
+  );
 }

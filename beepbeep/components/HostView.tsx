@@ -3,8 +3,10 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { CheckIcon, CopyIcon, MonitorIcon, QrIcon } from "@/components/bits/Icons";
 import { copy } from "@/lib/copy";
 import { SessionCode } from "@/lib/motion/protocol";
+import { rememberSession } from "@/lib/sessionMemory";
 import { useMap } from "@/lib/store";
 import { useRelaySource } from "@/lib/useRelaySource";
 import { useSimulator } from "@/lib/useSimulator";
@@ -12,7 +14,9 @@ import { DevicePanel } from "./ui/DevicePanel";
 import { Hud } from "./ui/Hud";
 import { InvitePanel } from "./ui/InvitePanel";
 import { Mark } from "./ui/Mark";
+import { SceneLabels } from "./ui/SceneLabels";
 import { SimPanel } from "./ui/SimPanel";
+import { ViewSwitcher } from "./ui/ViewSwitcher";
 
 // The renderer is loaded on the client only and sits behind one component, so it can be swapped.
 const MapScene = dynamic(() => import("./scene/MapScene").then((m) => m.MapScene), { ssr: false });
@@ -27,10 +31,8 @@ function hasWebgl() {
   return webglSupport;
 }
 
-const btn =
-  "h-9 whitespace-nowrap rounded-[6px] border border-line bg-ink-2 px-3 text-[13px] transition-colors duration-150 hover:border-line-strong active:bg-ink-1";
 const primary =
-  "h-9 whitespace-nowrap rounded-[6px] bg-signal px-3 text-[13px] font-medium text-ink-0 transition-opacity duration-150 hover:opacity-90 active:opacity-80";
+  "inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[7px] bg-signal px-3 text-[12px] font-semibold text-ink-0 transition-opacity duration-150 hover:opacity-90 active:opacity-80";
 
 /** Session code that shows the simulator instead of real phones. */
 const DEMO_CODE = "DEMO42";
@@ -46,30 +48,43 @@ export function HostView({ code }: { code: string }) {
     () => relay?.connection ?? "connected",
     () => "connected",
   );
-  const topView = useMap((s) => s.topView);
-  const setTopView = useMap((s) => s.setTopView);
   const [inviteOpen, setInviteOpen] = useState<boolean | null>(null);
+  const [codeCopied, setCodeCopied] = useState(false);
+  const [panelCollapsed, setPanelCollapsed] = useState(false);
   const deviceCount = useMap((s) => s.snapshot.devices.length);
   // A live session with nobody in it opens the invite on its own; the user's choice wins after that.
   const showInvite = inviteOpen ?? (!demo && valid && deviceCount === 0);
   const webgl = useSyncExternalStore(noSubscribe, hasWebgl, () => null);
 
   useEffect(() => {
+    if (demo || valid) rememberSession(code);
+  }, [code, demo, valid]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
-      if (e.key.toLowerCase() === "t") useMap.getState().setTopView(!useMap.getState().topView);
       if (e.key === "Escape") useMap.getState().select(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCodeCopied(true);
+      window.setTimeout(() => setCodeCopied(false), 1600);
+    } catch {
+      /* clipboard may be unavailable */
+    }
+  };
+
   if (!demo && !valid) {
     return (
       <main className="flex h-dvh items-center justify-center p-4">
-        <div className="max-w-[360px] space-y-4 rounded-[10px] border border-line bg-ink-1 p-6">
+        <div className="max-w-[380px] space-y-4 rounded-[12px] border border-line bg-ink-1 p-6">
           <p>{copy.invalidCode}</p>
-          <Link href="/" className="text-[13px] text-text-dim underline underline-offset-2">
+          <Link href="/" className="inline-flex text-[13px] text-signal underline underline-offset-4">
             {copy.backHome}
           </Link>
         </div>
@@ -78,7 +93,7 @@ export function HostView({ code }: { code: string }) {
   }
 
   return (
-    <main className="relative h-dvh w-screen overflow-hidden">
+    <main className="relative h-dvh w-screen overflow-hidden bg-ink-0">
       <div className="absolute inset-0">
         {webgl === null ? null : webgl === false ? (
           <p className="flex h-full items-center justify-center text-text-dim">{copy.noWebgl}</p>
@@ -86,39 +101,84 @@ export function HostView({ code }: { code: string }) {
           <MapScene source={source} />
         )}
       </div>
+      {webgl && <SceneLabels />}
 
-      <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-4">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex flex-col items-start gap-2">
-            <header className="pointer-events-auto flex h-[52px] items-center gap-3 rounded-[10px] border border-line bg-ink-1 pl-4 pr-2">
-              <Link href="/" className="flex items-center gap-2 text-[14px] font-medium">
+      <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3 pb-20 sm:p-4 sm:pb-20">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          {/* Left column: Top command bar + invite drawer */}
+          <div className="flex max-w-full flex-col items-start gap-2">
+            <header className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-[12px] border border-line-strong bg-ink-1/95 p-1.5 pl-3.5 shadow-[0_12px_36px_rgba(0,0,0,0.5)]">
+              <Link href="/" className="flex items-center gap-2 text-[14px] font-semibold">
                 <Mark />
-                {copy.appName}
+                <span className="hidden sm:inline">{copy.appName}</span>
               </Link>
+
               <span className="h-5 w-px bg-line" aria-hidden />
-              <span className="text-[12px] text-text-dim">{copy.session}</span>
-              <span className="num text-[16px] tracking-[0.14em]">{code}</span>
-              <span className="h-5 w-px bg-line" aria-hidden />
+
+              <button
+                type="button"
+                onClick={copyCode}
+                title="Copiar código de sesión"
+                className="group inline-flex h-8 items-center gap-2 rounded-[7px] border border-line bg-ink-2 px-2.5 text-left transition-colors hover:border-signal/60"
+              >
+                <span className="state-dot" data-state={demo ? "connecting" : "ready"} aria-hidden />
+                <span className="num text-[14px] font-medium tracking-[0.14em] text-text">{code}</span>
+                {codeCopied ? (
+                  <CheckIcon size={13} className="text-signal" />
+                ) : (
+                  <CopyIcon size={13} className="text-text-faint group-hover:text-signal" />
+                )}
+              </button>
+
               <button type="button" className={primary} aria-expanded={showInvite} onClick={() => setInviteOpen(!showInvite)}>
+                <QrIcon size={14} />
                 {copy.invite}
               </button>
-              <button type="button" className={btn} aria-pressed={topView} onClick={() => setTopView(!topView)}>
-                {copy.topView} <span className="num ml-1 text-text-faint">T</span>
-              </button>
+
+              <Link
+                href={`/monitor?code=${code}`}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[7px] border border-line bg-ink-2 px-2.5 text-[12px] text-text-dim transition-colors hover:border-line-strong hover:text-text"
+                title="Abrir Centro de Monitoreo"
+              >
+                <MonitorIcon size={14} />
+                <span className="hidden lg:inline">Monitor</span>
+              </Link>
             </header>
+
+            <div className="hidden md:block">
+              <ViewSwitcher />
+            </div>
+
             {hostConnection === "reconnecting" && (
-              <p className="pointer-events-auto flex items-center gap-2 rounded-[6px] border border-line bg-ink-1 px-3 py-2 text-[12px] text-text-dim">
+              <p className="pointer-events-auto flex items-center gap-2 rounded-[8px] border border-connecting/40 bg-ink-1 px-3 py-2 text-[12px] text-connecting">
                 <span className="state-dot" data-state="reconnecting" aria-hidden />
                 {copy.hostReconnecting}
               </p>
             )}
+
             {showInvite && <InvitePanel code={code} onClose={() => setInviteOpen(false)} />}
           </div>
+
+          {/* Right column: Collapsible DevicePanel + SimPanel */}
           <div className="flex flex-col items-end gap-2">
-            <DevicePanel />
-            {sim && <SimPanel sim={sim} />}
+            {panelCollapsed ? (
+              <button
+                type="button"
+                onClick={() => setPanelCollapsed(false)}
+                className="pointer-events-auto inline-flex h-9 items-center gap-2 rounded-[9px] border border-line-strong bg-ink-1/95 px-3 text-[12px] font-medium text-text shadow-lg transition-colors hover:border-signal/60 hover:text-signal"
+              >
+                <span className="state-dot" data-state="ready" aria-hidden />
+                {copy.devices} ({deviceCount})
+              </button>
+            ) : (
+              <div className="flex flex-col items-end gap-2">
+                <DevicePanel onCollapse={() => setPanelCollapsed(true)} />
+                {sim && <SimPanel sim={sim} />}
+              </div>
+            )}
           </div>
         </div>
+
         <Hud simulated={demo} />
       </div>
     </main>

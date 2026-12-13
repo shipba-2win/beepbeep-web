@@ -8,7 +8,7 @@ import type { DeviceSnapshot } from "@/lib/types";
 import { AttitudeIndicator } from "./AttitudeIndicator";
 import { StateBadge } from "./StateBadge";
 
-export function DevicePanel() {
+export function DevicePanel({ onCollapse }: { onCollapse?: () => void } = {}) {
   const snapshot = useMap((s) => s.snapshot);
   const selectedId = useMap((s) => s.selectedId);
   const select = useMap((s) => s.select);
@@ -25,13 +25,25 @@ export function DevicePanel() {
   return (
     <section
       aria-label={copy.devices}
-      className="pointer-events-auto flex max-h-[calc(100dvh-7rem)] w-[340px] flex-col overflow-hidden rounded-[10px] border border-line bg-ink-1"
+      className="pointer-events-auto flex max-h-[calc(100dvh-11rem)] w-[340px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[12px] border border-line-strong bg-ink-1/95 shadow-[0_16px_48px_rgba(0,0,0,0.55)]"
     >
-      <header className="flex h-11 shrink-0 items-center justify-between border-b border-line px-4">
-        <h2 className="text-[14px] font-medium">{copy.devices}</h2>
-        <span className="num text-[12px] text-text-dim">
-          {ready}/{devices.length} {copy.readyCount}
-        </span>
+      <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-line px-4">
+        <div className="flex items-center gap-2">
+          <h2 className="text-[14px] font-semibold">{copy.devices}</h2>
+          <span className="num rounded-[5px] border border-line bg-ink-0 px-1.5 py-0.5 text-[11px] text-text-dim">
+            {ready}/{devices.length} {copy.readyCount}
+          </span>
+        </div>
+        {onCollapse && (
+          <button
+            type="button"
+            onClick={onCollapse}
+            aria-label="Ocultar panel de dispositivos"
+            className="h-7 rounded-[6px] border border-line bg-ink-2 px-2 text-[11px] text-text-dim transition-colors hover:border-line-strong hover:text-text"
+          >
+            Ocultar
+          </button>
+        )}
       </header>
 
       {devices.length === 0 ? (

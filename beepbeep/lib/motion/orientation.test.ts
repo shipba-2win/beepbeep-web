@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attitude, flatOrientationToQuat, orientationToQuat, poseOf, rotate, type Vec3 } from "./orientation";
+import { angleBetween, attitude, flatOrientationToQuat, orientationToQuat, poseOf, rotate, stabilize, type Vec3 } from "./orientation";
 
 const SCREEN = { x: 0, y: 0, z: 1 };
 const TOP = { x: 0, y: 1, z: 0 };
@@ -105,5 +105,32 @@ describe("attitude", () => {
 
   it("flipped over: face down", () => {
     expect(at(0, 180, 0).pose).toBe("face-down");
+  });
+});
+
+describe("stabilize", () => {
+  const base = flatOrientationToQuat(0, 0, 0);
+
+  it("ignores a sub-degree tremor", () => {
+    const tremor = flatOrientationToQuat(0.5, 0.8, -0.6);
+    expect(stabilize(base, tremor)).toBe(base);
+  });
+
+  it("eases a small real tilt in, without overshooting", () => {
+    const tilted = flatOrientationToQuat(0, 10, 0);
+    const out = stabilize(base, tilted);
+    const moved = angleBetween(base, out);
+    expect(moved).toBeGreaterThan(2);
+    expect(moved).toBeLessThan(10);
+  });
+
+  it("follows a flip almost at once", () => {
+    const flipped = flatOrientationToQuat(0, 180, 0);
+    expect(angleBetween(stabilize(base, flipped), flipped)).toBeLessThan(1);
+  });
+
+  it("treats q and -q as the same orientation", () => {
+    const neg = { x: -base.x, y: -base.y, z: -base.z, w: -base.w };
+    expect(stabilize(base, neg)).toBe(base);
   });
 });

@@ -131,3 +131,45 @@ export function attitude(q: Quat): Attitude {
 
 /** [x, y, z, w] tuple, as RangingSnapshot carries it, to a Quat. */
 export const quatOf = ([x, y, z, w]: readonly [number, number, number, number]): Quat => ({ x, y, z, w });
+
+export interface StabilizeOptions {
+  /** Changes smaller than this many degrees are sensor noise and are ignored. */
+  deadbandDeg: number;
+  /** Fraction of the way to move toward a real change per sample, for small changes (0..1). */
+  smoothing: number;
+}
+
+export const DEFAULT_STABILIZE: StabilizeOptions = { deadbandDeg: 2, smoothing: 0.3 };
+
+/**
+ * Filters sensor noise out of a stream of orientations: changes under the deadband are ignored,
+ * small real changes are eased in, and large turns (a flip, a quick rotation) follow almost
+ * at once so the model never lags a deliberate move.
+ */
+export function stabilize(prev: Quat | null, next: Quat, opts: StabilizeOptions = DEFAULT_STABILIZE): Quat {
+  if (!prev) return normalize(next);
+  let dot = prev.x * next.x + prev.y * next.y + prev.z * next.z + prev.w * next.w;
+  // q and -q are the same rotation: interpolate along the short way.
+  const n = dot < 0 ? { x: -next.x, y: -next.y, z: -next.z, w: -next.w } : next;
+  dot = Math.abs(dot);
+  const angle = 2 * Math.acos(Math.min(1, dot)) * RAD;
+  if (angle < opts.deadbandDeg) return prev;
+  const t = Math.min(1, opts.smoothing + angle / 45);
+  return normalize({
+    x: prev.x + (n.x - prev.x) * t,
+    y: prev.y + (n.y - prev.y) * t,
+    z: prev.z + (n.z - prev.z) * t,
+    w: prev.w + (n.w - prev.w) * t,
+  });
+}
+
+function normalize(q: Quat): Quat {
+  const l = Math.hypot(q.x, q.y, q.z, q.w) || 1;
+  return { x: q.x / l, y: q.y / l, z: q.z / l, w: q.w / l };
+}
+
+/** Angle between two orientations, in degrees. */
+export function angleBetween(a: Quat, b: Quat): number {
+  const dot = Math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w);
+  return 2 * Math.acos(Math.min(1, dot)) * RAD;
+}
