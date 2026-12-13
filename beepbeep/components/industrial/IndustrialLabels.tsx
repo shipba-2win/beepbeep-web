@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { SceneLabel } from "@/components/ui/SceneLabel";
 import { copy } from "@/lib/copy";
 import { identityColor } from "@/lib/identity";
@@ -7,6 +8,7 @@ import { RANGES, useRulers } from "@/lib/rulers";
 import { useMap } from "@/lib/store";
 import type { Point } from "@/lib/solver/layout";
 import type { DeviceSnapshot } from "@/lib/types";
+import { machineTelemetry } from "./machineTelemetry";
 import type { OperatorSafetyStatus, SafetyEvaluation, SafetyMode, SafetyThresholds } from "./safetyEngine";
 
 interface IndustrialLabelsProps {
@@ -14,7 +16,6 @@ interface IndustrialLabelsProps {
   thresholds: SafetyThresholds;
   machineAnchorId: string | null;
   anchorOffset: Point;
-  liveSpeedPct: number;
 }
 
 const MODE_BADGE: Record<SafetyMode, { label: string; colorClass: string; borderClass: string }> = {
@@ -36,8 +37,12 @@ export function IndustrialLabels({
   thresholds,
   machineAnchorId,
   anchorOffset,
-  liveSpeedPct,
 }: IndustrialLabelsProps) {
+  const { speedPct: liveSpeedPct } = useSyncExternalStore(
+    machineTelemetry.subscribe,
+    machineTelemetry.get,
+    machineTelemetry.get,
+  );
   const devices = useMap((s) => s.snapshot.devices);
   const selectedId = useMap((s) => s.selectedId);
   const unplaced = useMap((s) => s.unplaced);

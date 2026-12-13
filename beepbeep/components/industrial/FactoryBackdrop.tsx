@@ -1,8 +1,16 @@
 "use client";
 
-import { useRef } from "react";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import type { Mesh } from "three";
+import {
+  BoxGeometry,
+  CylinderGeometry,
+  InstancedMesh,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  Object3D,
+} from "three";
 import { colors } from "@/lib/theme";
 import type { SafetyMode } from "./safetyEngine";
 
@@ -13,192 +21,229 @@ const SAFETY_LED: Record<SafetyMode, string> = {
   estop: colors.lost,
 };
 
-interface FactoryBackdropProps {
-  safetyMode: SafetyMode;
+interface BoxInstance {
+  pos: [number, number, number];
+  scale: [number, number, number];
+}
+
+interface CylInstance {
+  pos: [number, number, number];
+  scale: [number, number, number];
+  rot?: [number, number, number];
 }
 
 /**
- * Surrounding 3D manufacturing hall environment ("fondo industrial"):
- * structural steel I-beams, overhead gantry trusses & high-bay lights, rear corrugated steel
- * bay wall with yellow safety stripe, PLC electrical cabinet, guard bollards, and distant pallet racking.
+ * Surrounding 3D manufacturing hall ("fondo industrial") built with InstancedMesh + shared materials
+ * to stay under ~12 draw calls total while preserving columns, trusses, LED high-bays, corrugated
+ * rear steel wall, guard rails, bollards, PLC cabinet, and pallet racking.
  */
-export function FactoryBackdrop({ safetyMode }: FactoryBackdropProps) {
+export const FactoryBackdrop = memo(function FactoryBackdrop({
+  safetyMode,
+}: {
+  safetyMode: SafetyMode;
+}) {
   const ledColor = SAFETY_LED[safetyMode];
+
+  const assets = useMemo(() => {
+    const unitBox = new BoxGeometry(1, 1, 1);
+    const unitCyl = new CylinderGeometry(0.5, 0.5, 1, 12);
+    const steelDark = new MeshStandardMaterial({ color: "#19202b", metalness: 0.72, roughness: 0.48 });
+    const steelPanel = new MeshStandardMaterial({ color: "#121720", metalness: 0.55, roughness: 0.7 });
+    const concrete = new MeshStandardMaterial({ color: "#212733", metalness: 0.1, roughness: 0.86 });
+    const safetyYellow = new MeshStandardMaterial({ color: "#d19816", metalness: 0.3, roughness: 0.46 });
+    const rackOrange = new MeshStandardMaterial({ color: "#b45309", metalness: 0.42, roughness: 0.52 });
+    const ledStrip = new MeshBasicMaterial({ color: "#d8e6f8", toneMapped: false });
+
+    const darkBoxes: BoxInstance[] = [];
+    const panelBoxes: BoxInstance[] = [];
+    const concreteBoxes: BoxInstance[] = [];
+    const yellowBoxes: BoxInstance[] = [];
+    const orangeBoxes: BoxInstance[] = [];
+    const ledBoxes: BoxInstance[] = [];
+    const yellowCyls: CylInstance[] = [];
+    const darkCyls: CylInstance[] = [];
+
+    // 1. Structural Steel I-Beam Columns (6)
+    for (const x of [-2.25, 2.25]) {
+      for (const z of [-1.85, -0.45, 0.95]) {
+        concreteBoxes.push({ pos: [x, 0.045, z], scale: [0.24, 0.09, 0.24] });
+        yellowBoxes.push({ pos: [x, 0.16, z], scale: [0.17, 0.15, 0.17] });
+        darkBoxes.push({ pos: [x, 0.98, z], scale: [0.13, 1.65, 0.025] });
+        darkBoxes.push({ pos: [x, 0.98, z - 0.055], scale: [0.13, 1.65, 0.02] });
+        darkBoxes.push({ pos: [x, 0.98, z + 0.055], scale: [0.13, 1.65, 0.02] });
+      }
+    }
+
+    // 2. Overhead Gantry Trusses + High-Bay LED Luminaires
+    for (const z of [-1.85, -0.45, 0.95]) {
+      darkBoxes.push({ pos: [0, 1.72, z], scale: [4.7, 0.08, 0.08] });
+      for (const lx of [-1.1, 0, 1.1]) {
+        darkBoxes.push({ pos: [lx, 1.66, z], scale: [0.42, 0.028, 0.11] });
+        ledBoxes.push({ pos: [lx, 1.644, z], scale: [0.36, 0.008, 0.07] });
+      }
+    }
+    // Longitudinal crane rails
+    for (const x of [-1.35, 1.35]) {
+      darkBoxes.push({ pos: [x, 1.62, -0.45], scale: [0.06, 0.09, 3.6] });
+    }
+
+    // 3. Rear Corrugated Steel Bay Wall + Safety Yellow Band
+    panelBoxes.push({ pos: [0, 0.92, -1.96], scale: [5.4, 1.84, 0.06] });
+    for (let i = 0; i < 15; i++) {
+      const rx = -2.1 + i * 0.3;
+      darkBoxes.push({ pos: [rx, 0.92, -1.924], scale: [0.036, 1.84, 0.02] });
+    }
+    yellowBoxes.push({ pos: [0, 0.36, -1.912], scale: [4.6, 0.045, 0.008] });
+
+    // 4. Rear Guard Rails & Safety Bollards
+    const rails: { cx: number; len: number }[] = [
+      { cx: -0.55, len: 1.1 },
+      { cx: 0.78, len: 1.25 },
+    ];
+    for (const r of rails) {
+      for (const ox of [-r.len / 2, 0, r.len / 2]) {
+        darkBoxes.push({ pos: [r.cx + ox, 0.008, -1.06], scale: [0.06, 0.016, 0.06] });
+        yellowCyls.push({ pos: [r.cx + ox, 0.16, -1.06], scale: [0.024, 0.3, 0.024] });
+      }
+      yellowCyls.push({ pos: [r.cx, 0.29, -1.06], scale: [0.02, r.len, 0.02], rot: [0, 0, Math.PI / 2] });
+      yellowCyls.push({ pos: [r.cx, 0.16, -1.06], scale: [0.02, r.len, 0.02], rot: [0, 0, Math.PI / 2] });
+    }
+
+    const bollards: [number, number][] = [
+      [-1.48, -1.06],
+      [1.48, -1.06],
+      [-1.48, 1.25],
+      [1.48, 1.25],
+    ];
+    for (const [bx, bz] of bollards) {
+      darkCyls.push({ pos: [bx, 0.01, bz], scale: [0.086, 0.02, 0.086] });
+      yellowCyls.push({ pos: [bx, 0.145, bz], scale: [0.048, 0.27, 0.048] });
+      darkCyls.push({ pos: [bx, 0.21, bz], scale: [0.05, 0.034, 0.05] });
+    }
+
+    // 5. Distant Pallet Rack (far right rear)
+    const rx = 1.52;
+    const rz = -1.52;
+    for (const ux of [-0.36, 0.36]) {
+      for (const uz of [-0.14, 0.14]) {
+        darkBoxes.push({ pos: [rx + ux, 0.55, rz + uz], scale: [0.026, 1.1, 0.026] });
+      }
+    }
+    for (const sy of [0.36, 0.76]) {
+      orangeBoxes.push({ pos: [rx, sy, rz], scale: [0.76, 0.024, 0.3] });
+      panelBoxes.push({ pos: [rx - 0.17, sy + 0.09, rz], scale: [0.26, 0.15, 0.22] });
+      panelBoxes.push({ pos: [rx + 0.17, sy + 0.075, rz], scale: [0.24, 0.12, 0.22] });
+    }
+
+    return {
+      unitBox,
+      unitCyl,
+      steelDark,
+      steelPanel,
+      concrete,
+      safetyYellow,
+      rackOrange,
+      ledStrip,
+      darkBoxes,
+      panelBoxes,
+      concreteBoxes,
+      yellowBoxes,
+      orangeBoxes,
+      ledBoxes,
+      yellowCyls,
+      darkCyls,
+    };
+  }, []);
 
   return (
     <group>
-      {/* Structural I-Beam factory columns along left & right bay perimeter */}
-      {[-2.25, 2.25].map((x) =>
-        [-1.85, -0.45, 0.95].map((z) => (
-          <SteelColumn key={`col-${x}-${z}`} position={[x, 0, z]} />
-        )),
-      )}
-
-      {/* Overhead gantry steel trusses + industrial high-bay LED luminaires */}
-      {[-1.85, -0.45, 0.95].map((z) => (
-        <OverheadTruss key={`truss-${z}`} z={z} />
-      ))}
-
-      {/* Longitudinal overhead crane rails */}
-      {[-1.35, 1.35].map((x) => (
-        <mesh key={`rail-${x}`} position={[x, 1.62, -0.45]}>
-          <boxGeometry args={[0.06, 0.09, 3.6]} />
-          <meshStandardMaterial color="#1d2430" metalness={0.75} roughness={0.45} />
-        </mesh>
-      ))}
-
-      {/* Rear factory bay corrugated steel wall & industrial safety band */}
-      <group position={[0, 0, -1.96]}>
-        <mesh position={[0, 0.92, 0]}>
-          <boxGeometry args={[5.4, 1.84, 0.06]} />
-          <meshStandardMaterial color="#11161f" metalness={0.55} roughness={0.75} />
-        </mesh>
-        {/* Architectural wall ribs */}
-        {Array.from({ length: 19 }, (_, i) => -2.25 + i * 0.25).map((rx) => (
-          <mesh key={`rib-${rx}`} position={[rx, 0.92, 0.036]}>
-            <boxGeometry args={[0.035, 1.84, 0.02]} />
-            <meshStandardMaterial color="#171e29" metalness={0.6} roughness={0.65} />
-          </mesh>
-        ))}
-        {/* Industrial safety yellow horizontal wall band */}
-        <mesh position={[0, 0.36, 0.048]}>
-          <boxGeometry args={[4.6, 0.045, 0.008]} />
-          <meshStandardMaterial color="#c99316" metalness={0.25} roughness={0.55} />
-        </mesh>
-      </group>
-
-      {/* Rear workcell safety guard rails & yellow steel bollards */}
-      <GuardRail position={[-0.55, 0, -1.06]} length={1.1} />
-      <GuardRail position={[0.78, 0, -1.06]} length={1.25} />
-      <SafetyBollard position={[-1.48, 0, -1.06]} />
-      <SafetyBollard position={[1.48, 0, -1.06]} />
-      <SafetyBollard position={[-1.48, 0, 1.25]} />
-      <SafetyBollard position={[1.48, 0, 1.25]} />
+      <InstancedBoxes geometry={assets.unitBox} material={assets.steelDark} items={assets.darkBoxes} />
+      <InstancedBoxes geometry={assets.unitBox} material={assets.steelPanel} items={assets.panelBoxes} />
+      <InstancedBoxes geometry={assets.unitBox} material={assets.concrete} items={assets.concreteBoxes} />
+      <InstancedBoxes geometry={assets.unitBox} material={assets.safetyYellow} items={assets.yellowBoxes} />
+      <InstancedBoxes geometry={assets.unitBox} material={assets.rackOrange} items={assets.orangeBoxes} />
+      <InstancedBoxes geometry={assets.unitBox} material={assets.ledStrip} items={assets.ledBoxes} />
+      <InstancedCyls geometry={assets.unitCyl} material={assets.safetyYellow} items={assets.yellowCyls} />
+      <InstancedCyls geometry={assets.unitCyl} material={assets.steelDark} items={assets.darkCyls} />
 
       {/* PLC Electrical Control Cabinet behind left rear of workcell */}
-      <PlcCabinet position={[-1.12, 0, -1.48]} ledColor={ledColor} safetyMode={safetyMode} />
-
-      {/* Distant industrial pallet storage rack on far right rear */}
-      <PalletRack position={[1.52, 0, -1.52]} />
+      <PlcCabinet position={[-1.12, 0, -1.48]} ledColor={ledColor} safetyMode={safetyMode} steelMat={assets.steelDark} />
     </group>
   );
+});
+
+function InstancedBoxes({
+  geometry,
+  material,
+  items,
+}: {
+  geometry: BoxGeometry;
+  material: MeshStandardMaterial | MeshBasicMaterial;
+  items: BoxInstance[];
+}) {
+  const ref = useRef<InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const m = ref.current;
+    if (!m) return;
+    const dummy = new Object3D();
+    items.forEach((item, i) => {
+      dummy.position.set(...item.pos);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(...item.scale);
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+    });
+    m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
+  }, [items]);
+
+  return <instancedMesh ref={ref} args={[geometry, material, items.length]} frustumCulled={false} />;
 }
 
-function SteelColumn({ position }: { position: [number, number, number] }) {
-  return (
-    <group position={position}>
-      {/* Concrete plinth */}
-      <mesh position={[0, 0.045, 0]}>
-        <boxGeometry args={[0.24, 0.09, 0.24]} />
-        <meshStandardMaterial color="#202631" roughness={0.88} metalness={0.1} />
-      </mesh>
-      {/* Yellow safety bumper base */}
-      <mesh position={[0, 0.16, 0]}>
-        <boxGeometry args={[0.17, 0.15, 0.17]} />
-        <meshStandardMaterial color="#ca9314" roughness={0.5} metalness={0.25} />
-      </mesh>
-      {/* I-Beam flanges & web */}
-      <mesh position={[0, 0.98, 0]}>
-        <boxGeometry args={[0.13, 1.65, 0.025]} />
-        <meshStandardMaterial color="#1a212c" metalness={0.78} roughness={0.44} />
-      </mesh>
-      <mesh position={[0, 0.98, -0.055]}>
-        <boxGeometry args={[0.13, 1.65, 0.02]} />
-        <meshStandardMaterial color="#1e2633" metalness={0.78} roughness={0.44} />
-      </mesh>
-      <mesh position={[0, 0.98, 0.055]}>
-        <boxGeometry args={[0.13, 1.65, 0.02]} />
-        <meshStandardMaterial color="#1e2633" metalness={0.78} roughness={0.44} />
-      </mesh>
-    </group>
-  );
-}
+function InstancedCyls({
+  geometry,
+  material,
+  items,
+}: {
+  geometry: CylinderGeometry;
+  material: MeshStandardMaterial;
+  items: CylInstance[];
+}) {
+  const ref = useRef<InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const m = ref.current;
+    if (!m) return;
+    const dummy = new Object3D();
+    items.forEach((item, i) => {
+      dummy.position.set(...item.pos);
+      if (item.rot) dummy.rotation.set(...item.rot);
+      else dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(...item.scale);
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+    });
+    m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
+  }, [items]);
 
-function OverheadTruss({ z }: { z: number }) {
-  return (
-    <group position={[0, 1.72, z]}>
-      {/* Main horizontal steel beam */}
-      <mesh>
-        <boxGeometry args={[4.7, 0.08, 0.08]} />
-        <meshStandardMaterial color="#1a202b" metalness={0.75} roughness={0.48} />
-      </mesh>
-      {/* High-bay industrial LED fixtures */}
-      {[-1.1, 0, 1.1].map((x) => (
-        <group key={x} position={[x, -0.06, 0]}>
-          <mesh>
-            <boxGeometry args={[0.42, 0.028, 0.11]} />
-            <meshStandardMaterial color="#232b38" metalness={0.7} roughness={0.4} />
-          </mesh>
-          <mesh position={[0, -0.016, 0]}>
-            <boxGeometry args={[0.36, 0.008, 0.07]} />
-            <meshBasicMaterial color="#d8e6f8" toneMapped={false} />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
-}
-
-function GuardRail({ position, length }: { position: [number, number, number]; length: number }) {
-  const half = length / 2;
-  return (
-    <group position={position}>
-      {[-half, 0, half].map((x) => (
-        <group key={x} position={[x, 0, 0]}>
-          <mesh position={[0, 0.008, 0]}>
-            <boxGeometry args={[0.06, 0.016, 0.06]} />
-            <meshStandardMaterial color="#1f2631" metalness={0.7} roughness={0.45} />
-          </mesh>
-          <mesh position={[0, 0.16, 0]}>
-            <cylinderGeometry args={[0.012, 0.012, 0.3, 12]} />
-            <meshStandardMaterial color="#d99f18" metalness={0.35} roughness={0.42} />
-          </mesh>
-        </group>
-      ))}
-      {/* Top & mid horizontal rails */}
-      {[0.29, 0.16].map((y) => (
-        <mesh key={y} position={[0, y, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.01, 0.01, length, 12]} />
-          <meshStandardMaterial color="#d99f18" metalness={0.35} roughness={0.42} />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
-function SafetyBollard({ position }: { position: [number, number, number] }) {
-  return (
-    <group position={position}>
-      <mesh position={[0, 0.01, 0]}>
-        <cylinderGeometry args={[0.042, 0.046, 0.02, 16]} />
-        <meshStandardMaterial color="#1f2631" metalness={0.7} roughness={0.5} />
-      </mesh>
-      <mesh position={[0, 0.145, 0]}>
-        <cylinderGeometry args={[0.024, 0.024, 0.27, 16]} />
-        <meshStandardMaterial color="#d99f18" metalness={0.3} roughness={0.42} />
-      </mesh>
-      {/* Black warning band */}
-      <mesh position={[0, 0.21, 0]}>
-        <cylinderGeometry args={[0.025, 0.025, 0.035, 16]} />
-        <meshStandardMaterial color="#101318" roughness={0.6} />
-      </mesh>
-    </group>
-  );
+  return <instancedMesh ref={ref} args={[geometry, material, items.length]} frustumCulled={false} />;
 }
 
 function PlcCabinet({
   position,
   ledColor,
   safetyMode,
+  steelMat,
 }: {
   position: [number, number, number];
   ledColor: string;
   safetyMode: SafetyMode;
+  steelMat: MeshStandardMaterial;
 }) {
   const ledRef = useRef<Mesh>(null);
   useFrame((state) => {
     if (!ledRef.current) return;
-    const mat = ledRef.current.material as { opacity?: number };
+    const mat = ledRef.current.material as MeshBasicMaterial;
     if (safetyMode === "estop") {
       mat.opacity = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(state.clock.elapsedTime * 11));
     } else if (safetyMode === "caution" || safetyMode === "failsafe") {
@@ -210,17 +255,13 @@ function PlcCabinet({
 
   return (
     <group position={position}>
-      {/* Steel cabinet enclosure */}
-      <mesh position={[0, 0.36, 0]}>
+      <mesh position={[0, 0.36, 0]} material={steelMat}>
         <boxGeometry args={[0.42, 0.72, 0.26]} />
-        <meshStandardMaterial color="#1a212b" metalness={0.62} roughness={0.52} />
       </mesh>
-      {/* Front panel door */}
       <mesh position={[0, 0.37, 0.132]}>
         <boxGeometry args={[0.37, 0.64, 0.012]} />
         <meshStandardMaterial color="#232b38" metalness={0.55} roughness={0.48} />
       </mesh>
-      {/* HMI diagnostic screen on cabinet */}
       <mesh position={[-0.06, 0.5, 0.141]}>
         <planeGeometry args={[0.15, 0.1]} />
         <meshBasicMaterial color="#0e1722" />
@@ -229,55 +270,18 @@ function PlcCabinet({
         <planeGeometry args={[0.12, 0.012]} />
         <meshBasicMaterial color={ledColor} toneMapped={false} />
       </mesh>
-      {/* Live PLC status beacon */}
       <mesh ref={ledRef} position={[0.1, 0.52, 0.145]}>
-        <sphereGeometry args={[0.014, 14, 14]} />
+        <sphereGeometry args={[0.014, 10, 10]} />
         <meshBasicMaterial color={ledColor} transparent toneMapped={false} />
       </mesh>
-      {/* Yellow hazard plate */}
       <mesh position={[0.1, 0.43, 0.141]}>
         <boxGeometry args={[0.05, 0.05, 0.005]} />
         <meshStandardMaterial color="#eab308" roughness={0.45} />
       </mesh>
-      {/* Rotary disconnect switch */}
       <mesh position={[0.1, 0.43, 0.149]}>
         <boxGeometry args={[0.014, 0.036, 0.014]} />
         <meshStandardMaterial color="#dc2626" roughness={0.4} />
       </mesh>
-    </group>
-  );
-}
-
-function PalletRack({ position }: { position: [number, number, number] }) {
-  return (
-    <group position={position}>
-      {/* Uprights */}
-      {[-0.36, 0.36].map((x) =>
-        [-0.14, 0.14].map((z) => (
-          <mesh key={`up-${x}-${z}`} position={[x, 0.55, z]}>
-            <boxGeometry args={[0.026, 1.1, 0.026]} />
-            <meshStandardMaterial color="#1f3147" metalness={0.6} roughness={0.5} />
-          </mesh>
-        )),
-      )}
-      {/* Cross shelves */}
-      {[0.36, 0.76].map((y) => (
-        <group key={y} position={[0, y, 0]}>
-          <mesh>
-            <boxGeometry args={[0.76, 0.024, 0.3]} />
-            <meshStandardMaterial color="#b45309" metalness={0.45} roughness={0.5} />
-          </mesh>
-          {/* Industrial parts crates */}
-          <mesh position={[-0.17, 0.09, 0]}>
-            <boxGeometry args={[0.26, 0.15, 0.22]} />
-            <meshStandardMaterial color="#222a36" metalness={0.35} roughness={0.65} />
-          </mesh>
-          <mesh position={[0.17, 0.075, 0]}>
-            <boxGeometry args={[0.24, 0.12, 0.22]} />
-            <meshStandardMaterial color="#283241" metalness={0.35} roughness={0.65} />
-          </mesh>
-        </group>
-      ))}
     </group>
   );
 }

@@ -31,9 +31,10 @@ interface IndustrialSimDevice {
   color: string;
 }
 
-const TICK_MS = 120;
-const CHIRP_ROUND_MS = 2600;
-const CHIRP_GAP_MS = 190;
+const TICK_MS = 200;
+const DRAG_EMIT_MIN_MS = 32;
+const CHIRP_ROUND_MS = 2800;
+const CHIRP_GAP_MS = 200;
 
 const OPERATOR_ROSTER: { label: string; kind: ModelKind; color: string }[] = [
   { label: "Op. Lucía · iPhone 17", kind: "iphone17", color: "#38bdf8" },
@@ -65,6 +66,8 @@ export class IndustrialSimulator implements RangingSource {
   private counter = 0;
   private patrolPhase = 0;
   private draggingId: string | null = null;
+  private lastDragEmit = 0;
+  private pendingDragTimer?: ReturnType<typeof setTimeout>;
 
   scenario: DemoScenario = "patrol";
   noiseCm = 0.3;
@@ -115,7 +118,8 @@ export class IndustrialSimulator implements RangingSource {
   stop() {
     clearInterval(this.tick);
     clearInterval(this.round);
-    this.tick = this.round = undefined;
+    clearTimeout(this.pendingDragTimer);
+    this.tick = this.round = this.pendingDragTimer = undefined;
   }
 
   subscribe(listener: (s: RangingSnapshot) => void) {
@@ -255,11 +259,31 @@ export class IndustrialSimulator implements RangingSource {
     d.tx = d.x;
     d.tz = d.z;
     d.yaw = Math.atan2(-d.x, -d.z);
-    this.emit();
+
+    // Throttle high-frequency pointermove events (~30 Hz max) so MDS solveLayout never stalls the main thread.
+    const now = performance.now();
+    const elapsed = now - this.lastDragEmit;
+    if (elapsed >= DRAG_EMIT_MIN_MS) {
+      this.lastDragEmit = now;
+      clearTimeout(this.pendingDragTimer);
+      this.pendingDragTimer = undefined;
+      this.emit();
+    } else if (!this.pendingDragTimer) {
+      this.pendingDragTimer = setTimeout(() => {
+        this.pendingDragTimer = undefined;
+        this.lastDragEmit = performance.now();
+        this.emit();
+      }, DRAG_EMIT_MIN_MS - elapsed);
+    }
   }
 
   endDrag() {
     this.draggingId = null;
+    if (this.pendingDragTimer) {
+      clearTimeout(this.pendingDragTimer);
+      this.pendingDragTimer = undefined;
+      this.emit();
+    }
   }
 
   dropAndRecover(id: string, ms = 4200) {
@@ -330,12 +354,12 @@ export class IndustrialSimulator implements RangingSource {
         const dz = d.tz - d.z;
         const dist = Math.hypot(dx, dz);
         if (dist > 0.25) {
-          const stepDist = Math.min(dist, 5.2);
+          const stepDist = Math.min(dist, 8.6);
           d.x += (dx / dist) * stepDist;
           d.z += (dz / dist) * stepDist;
           // Face toward movement / machine naturally
           const desiredYaw = Math.atan2(-d.x, -d.z);
-          d.yaw += angleDiff(desiredYaw, d.yaw) * 0.22;
+          d.yaw += angleDiff(desiredYaw, d.yaw) * 0.28;
         }
       }
       // Subtle operator hand-held phone tilt motion

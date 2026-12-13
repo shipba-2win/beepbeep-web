@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   FactoryIcon,
   PlusIcon,
@@ -25,9 +25,11 @@ import { useRelaySource } from "@/lib/useRelaySource";
 import { industrialAudio } from "./industrialAudio";
 import { IndustrialLabels } from "./IndustrialLabels";
 import { MACHINE_ANCHOR_ID, type DemoScenario } from "./industrialSimulator";
+import { machineTelemetry } from "./machineTelemetry";
 import {
   DEFAULT_THRESHOLDS,
   evaluateSafety,
+  type OperatorZone,
   type SafetyMode,
   type SafetyThresholds,
 } from "./safetyEngine";
@@ -95,7 +97,7 @@ export function IndustrialView() {
   const urlCode = (params.get("code") ?? "").toUpperCase();
   const urlValidLive = SessionCode.safeParse(urlCode).success && urlCode !== "DEMO42";
 
-  const [sourceMode, setSourceMode] = useState<"demo" | "live">(urlValidLive ? "live" : "demo");
+  const [sourceMode, setSourceMode] = useState<"demo" | "live">("demo");
   const [liveCode, setLiveCode] = useState<string>(() => {
     if (urlValidLive) return urlCode;
     if (lastSession && lastSession !== "DEMO42" && SessionCode.safeParse(lastSession).success) {
@@ -120,8 +122,6 @@ export function IndustrialView() {
   const [showConfig, setShowConfig] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [audioOn, setAudioOn] = useState(false);
-  const [liveSpeedPct, setLiveSpeedPct] = useState(100);
-  const [liveRpm, setLiveRpm] = useState(2400);
   const [events, setEvents] = useState<SafetyEventEntry[]>([]);
   const eventCounterRef = useRef(0);
   const prevModeRef = useRef<SafetyMode | null>(null);
@@ -174,6 +174,17 @@ export function IndustrialView() {
     [snapshot.devices, snapshot.distances, positions, stale, machineAnchorId, anchorOffset, thresholds],
   );
 
+  const operatorZonesKey = safety.operators.map((op) => `${op.id}:${op.zone}`).join("|");
+  const zoneById = useMemo(() => {
+    const map = new Map<string, OperatorZone>();
+    for (const part of operatorZonesKey.split("|")) {
+      if (!part) continue;
+      const [id, zone] = part.split(":");
+      map.set(id, zone as OperatorZone);
+    }
+    return map;
+  }, [operatorZonesKey]);
+
   // Record safety transitions in the event log & play optional industrial alert audio
   useEffect(() => {
     if (prevModeRef.current === safety.mode) return;
@@ -196,11 +207,6 @@ export function IndustrialView() {
     };
     setEvents((prev) => [entry, ...prev].slice(0, 5));
   }, [safety.mode, safety.reason]);
-
-  const handleTelemetry = useCallback((speedPct: number, rpm: number) => {
-    setLiveSpeedPct(speedPct);
-    setLiveRpm(rpm);
-  }, []);
 
   const toggleAudio = () => {
     const next = !audioOn;
@@ -235,9 +241,12 @@ export function IndustrialView() {
             source={source}
             sim={sim}
             machineAnchorId={machineAnchorId}
-            safety={safety}
+            safetyMode={safety.mode}
+            targetSpeedRatio={safety.targetSpeedRatio}
+            targetRpm={safety.targetRpm}
+            toolActive={safety.toolActive}
+            zoneById={zoneById}
             thresholds={thresholds}
-            onTelemetry={handleTelemetry}
           />
         )}
       </div>
@@ -249,7 +258,6 @@ export function IndustrialView() {
           thresholds={thresholds}
           machineAnchorId={machineAnchorId}
           anchorOffset={anchorOffset}
-          liveSpeedPct={liveSpeedPct}
         />
       )}
 
@@ -354,16 +362,7 @@ export function IndustrialView() {
               <p className="text-[11px] text-text-dim">{safety.reason}</p>
             </div>
             <span className="h-6 w-px bg-line" aria-hidden />
-            <div className="flex items-center gap-3 text-[12px]">
-              <div>
-                <span className="block text-[10px] text-text-faint">{copy.industrial.metrics.speed}</span>
-                <span className={`num font-semibold ${style.textClass}`}>{liveSpeedPct} %</span>
-              </div>
-              <div>
-                <span className="block text-[10px] text-text-faint">{copy.industrial.metrics.spindle}</span>
-                <span className="num font-medium text-text">{liveRpm} RPM</span>
-              </div>
-            </div>
+            <LiveTelemetryPair textClass={style.textClass} />
           </div>
 
           {/* Right column: Industrial Cell Safety Control Panel */}
@@ -376,7 +375,7 @@ export function IndustrialView() {
               >
                 <span className="state-dot" data-state={style.dotState} aria-hidden />
                 <span>{copy.industrial.cellName}</span>
-                <span className={`num ${style.textClass}`}>{liveSpeedPct} %</span>
+                <LiveSpeedSpan className={`num ${style.textClass}`} />
               </button>
             ) : (
               <section
@@ -388,9 +387,7 @@ export function IndustrialView() {
                   <div className="flex items-center gap-2">
                     <ShieldAlertIcon size={15} className={style.textClass} />
                     <h2 className="text-[14px] font-semibold">{copy.industrial.cellName}</h2>
-                    <span className={`num rounded-[5px] border px-1.5 py-0.5 text-[11px] ${style.borderClass} ${style.textClass}`}>
-                      {liveSpeedPct} %
-                    </span>
+                    <LiveSpeedSpan className={`num rounded-[5px] border px-1.5 py-0.5 text-[11px] ${style.borderClass} ${style.textClass}`} />
                   </div>
                   <button
                     type="button"
@@ -421,11 +418,15 @@ export function IndustrialView() {
                     <dl className="mt-3 grid grid-cols-4 gap-1.5 border-t border-line pt-2.5 text-[11px]">
                       <div className="rounded-[6px] bg-ink-2 px-2 py-1.5">
                         <dt className="text-text-faint">{copy.industrial.metrics.speed}</dt>
-                        <dd className={`num mt-0.5 font-semibold ${style.textClass}`}>{liveSpeedPct} %</dd>
+                        <dd className={`num mt-0.5 font-semibold ${style.textClass}`}>
+                          <LiveSpeedSpan />
+                        </dd>
                       </div>
                       <div className="rounded-[6px] bg-ink-2 px-2 py-1.5">
                         <dt className="text-text-faint">{copy.industrial.metrics.spindle}</dt>
-                        <dd className="num mt-0.5 font-medium text-text">{liveRpm}</dd>
+                        <dd className="num mt-0.5 font-medium text-text">
+                          <LiveRpmSpan />
+                        </dd>
                       </div>
                       <div className="rounded-[6px] bg-ink-2 px-2 py-1.5">
                         <dt className="text-text-faint">Láser</dt>
@@ -689,5 +690,34 @@ export function IndustrialView() {
         <Hud simulated={isDemo} />
       </div>
     </main>
+  );
+}
+
+const useMachineTelemetry = () =>
+  useSyncExternalStore(machineTelemetry.subscribe, machineTelemetry.get, machineTelemetry.get);
+
+function LiveSpeedSpan({ className }: { className?: string }) {
+  const { speedPct } = useMachineTelemetry();
+  return <span className={className}>{speedPct} %</span>;
+}
+
+function LiveRpmSpan() {
+  const { rpm } = useMachineTelemetry();
+  return <>{rpm}</>;
+}
+
+function LiveTelemetryPair({ textClass }: { textClass: string }) {
+  const { speedPct, rpm } = useMachineTelemetry();
+  return (
+    <div className="flex items-center gap-3 text-[12px]">
+      <div>
+        <span className="block text-[10px] text-text-faint">{copy.industrial.metrics.speed}</span>
+        <span className={`num font-semibold ${textClass}`}>{speedPct} %</span>
+      </div>
+      <div>
+        <span className="block text-[10px] text-text-faint">{copy.industrial.metrics.spindle}</span>
+        <span className="num font-medium text-text">{rpm} RPM</span>
+      </div>
+    </div>
   );
 }
