@@ -71,6 +71,66 @@ export const Member = z.object({
 });
 export type Member = z.infer<typeof Member>;
 
+// --- Dino Tamagotchi sync payloads -------------------------------------------
+
+export const DinoSpecies = z.enum(["doux", "mort", "tard", "vita"]);
+export type DinoSpecies = z.infer<typeof DinoSpecies>;
+
+export const EdgeSide = z.enum(["left", "right", "top", "bottom"]);
+export type EdgeSide = z.infer<typeof EdgeSide>;
+
+export const DinoEmoteKind = z.enum(["heart", "exclaim", "question", "music", "zzz", "star", "wave", "coin"]);
+export type DinoEmoteKind = z.infer<typeof DinoEmoteKind>;
+
+export const DinoMood = z.enum(["happy", "curious", "excited", "sleepy", "dizzy", "chatting"]);
+export type DinoMood = z.infer<typeof DinoMood>;
+
+export const DinoStatePayload = z.object({
+  species: DinoSpecies,
+  dinoName: z.string().min(1).max(32),
+  mood: DinoMood,
+  coins: z.number().int().min(0),
+  energy: z.number().min(0).max(100),
+  happiness: z.number().min(0).max(100),
+  visitingPeerId: PeerId.nullable(),
+});
+export type DinoStatePayload = z.infer<typeof DinoStatePayload>;
+
+export const DinoEventAction = z.enum([
+  "curious",
+  "visit_start",
+  "visit_arrive",
+  "visit_return",
+  "chat",
+  "emote",
+  "snack",
+  "bump",
+  "chirp",
+]);
+export type DinoEventAction = z.infer<typeof DinoEventAction>;
+
+export const DinoEventPayload = z.object({
+  action: DinoEventAction,
+  targetPeerId: PeerId.nullable(),
+  species: DinoSpecies,
+  dinoName: z.string().min(1).max(32),
+  exitEdge: EdgeSide.optional(),
+  enterEdge: EdgeSide.optional(),
+  laneRatio: z.number().min(0.15).max(0.85).optional(),
+  text: z.string().max(120).optional(),
+  emote: DinoEmoteKind.optional(),
+  distCm: z.number().min(0).optional(),
+});
+export type DinoEventPayload = z.infer<typeof DinoEventPayload>;
+
+export const RoomDistancePayload = z.object({
+  a: PeerId,
+  b: PeerId,
+  cm: z.number().min(0).nullable(),
+  angleDeg: z.number().optional(),
+});
+export type RoomDistancePayload = z.infer<typeof RoomDistancePayload>;
+
 // --- client -> server --------------------------------------------------------
 
 export const MotionJoinMessage = z.object({
@@ -88,9 +148,27 @@ export const PeerMotionClientMessage = z.object({
   sample: MotionSample,
 });
 
+export const DinoStateClientMessage = z.object({
+  type: z.literal("dino.state"),
+  state: DinoStatePayload,
+});
+
+export const DinoEventClientMessage = z.object({
+  type: z.literal("dino.event"),
+  event: DinoEventPayload,
+});
+
+export const RoomDistanceClientMessage = z.object({
+  type: z.literal("room.distance"),
+  distance: RoomDistancePayload,
+});
+
 export const MotionClientMessage = z.discriminatedUnion("type", [
   MotionJoinMessage,
   PeerMotionClientMessage,
+  DinoStateClientMessage,
+  DinoEventClientMessage,
+  RoomDistanceClientMessage,
 ]);
 export type MotionClientMessage = z.infer<typeof MotionClientMessage>;
 
@@ -108,9 +186,29 @@ export const PeerMotionServerMessage = z.object({
   sample: MotionSample,
 });
 
+export const DinoStateServerMessage = z.object({
+  type: z.literal("dino.state"),
+  peerId: PeerId,
+  state: DinoStatePayload,
+});
+
+export const DinoEventServerMessage = z.object({
+  type: z.literal("dino.event"),
+  peerId: PeerId,
+  event: DinoEventPayload,
+});
+
+export const RoomDistanceServerMessage = z.object({
+  type: z.literal("room.distance"),
+  distance: RoomDistancePayload,
+});
+
 export const MotionServerMessage = z.discriminatedUnion("type", [
   MotionMembersMessage,
   PeerMotionServerMessage,
+  DinoStateServerMessage,
+  DinoEventServerMessage,
+  RoomDistanceServerMessage,
 ]);
 export type MotionServerMessage = z.infer<typeof MotionServerMessage>;
 

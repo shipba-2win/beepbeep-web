@@ -128,3 +128,12 @@ export function LiquidOrbsIcon({ size = 18, className = "" }: IconProps) {
     </svg>
   );
 }
+
+export function DinoIcon({ size = 18, className = "" }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M8 4H14.5C15.6 4 16.5 4.9 16.5 6V8.5C16.5 9.6 15.6 10.5 14.5 10.5H12V16.5H9.5V13.5H7.5V16.5H5V11L3 10L4.5 8.5V6.5C4.5 5.1 6.1 4 8 4Z" />
+      <circle cx="12.5" cy="6.8" r="0.9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}

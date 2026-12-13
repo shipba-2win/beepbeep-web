@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { CheckIcon, CopyIcon, MonitorIcon, QrIcon } from "@/components/bits/Icons";
+import { CheckIcon, CopyIcon, DinoIcon, MonitorIcon, QrIcon } from "@/components/bits/Icons";
 import { copy } from "@/lib/copy";
 import { SessionCode } from "@/lib/motion/protocol";
 import { rememberSession } from "@/lib/sessionMemory";
@@ -134,6 +134,15 @@ export function HostView({ code }: { code: string }) {
                 <QrIcon size={14} />
                 {copy.invite}
               </button>
+
+              <Link
+                href={`/dino?code=${code}`}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[7px] border border-signal/40 bg-signal/10 px-2.5 text-[12px] font-medium text-signal transition-colors hover:bg-signal/15"
+                title="Abrir demo Dino Tamagotchi"
+              >
+                <DinoIcon size={14} />
+                <span className="hidden lg:inline">Dino</span>
+              </Link>
 
               <Link
                 href={`/monitor?code=${code}`}

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PlusIcon, WavePulseIcon } from "@/components/bits/Icons";
+import { DinoIcon, PlusIcon } from "@/components/bits/Icons";
 import { Mark } from "@/components/ui/Mark";
 import { copy } from "@/lib/copy";
 import { identityColor } from "@/lib/identity";
@@ -89,8 +89,8 @@ interface LiquidRadarViewProps {
   /** Compact embedded mode hides top navigation header when used inside PhoneView. */
   embedded?: boolean;
   /** Optional bottom pill mode switch callback when embedded in PhoneView. */
-  activeSubMode?: "radar" | "sensor";
-  onSubModeChange?: (mode: "radar" | "sensor") => void;
+  activeSubMode?: "dino" | "radar" | "sensor";
+  onSubModeChange?: (mode: "dino" | "radar" | "sensor") => void;
   /** Optional leave-session button rendered cleanly inside the top bar when embedded. */
   onExit?: () => void;
 }
@@ -629,31 +629,32 @@ export function LiquidRadarView({
           </div>
         )}
 
-        {/* Controls pill */}
+        {/* Controls pill (ultra-minimal when embedded on a real phone) */}
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
-          {/* Sandbox vs Live Session toggle */}
-          <div className="flex items-center rounded-full border border-white/15 bg-black/55 p-0.5 text-[11px] backdrop-blur-md">
-            <button
-              type="button"
-              onClick={() => setSourceMode("sandbox")}
-              className={`h-7 rounded-full px-2.5 font-medium transition-colors ${
-                sourceMode === "sandbox" ? "bg-white/20 text-white" : "text-white/60 hover:text-white"
-              }`}
-            >
-              Interactivo
-            </button>
-            <button
-              type="button"
-              onClick={() => setSourceMode("session")}
-              className={`h-7 rounded-full px-2.5 font-medium transition-colors ${
-                sourceMode === "session" ? "bg-white/20 text-white" : "text-white/60 hover:text-white"
-              }`}
-            >
-              Sesión · {resolvedCode}
-            </button>
-          </div>
+          {!embedded && (
+            <div className="flex items-center rounded-full border border-white/15 bg-black/55 p-0.5 text-[11px] backdrop-blur-md">
+              <button
+                type="button"
+                onClick={() => setSourceMode("sandbox")}
+                className={`h-7 rounded-full px-2.5 font-medium transition-colors ${
+                  sourceMode === "sandbox" ? "bg-white/20 text-white" : "text-white/60 hover:text-white"
+                }`}
+              >
+                Interactivo
+              </button>
+              <button
+                type="button"
+                onClick={() => setSourceMode("session")}
+                className={`h-7 rounded-full px-2.5 font-medium transition-colors ${
+                  sourceMode === "session" ? "bg-white/20 text-white" : "text-white/60 hover:text-white"
+                }`}
+              >
+                Sesión · {resolvedCode}
+              </button>
+            </div>
+          )}
 
-          {/* Range scale toggle (Minecraft map zoom) */}
+          {/* Range scale toggle */}
           <button
             type="button"
             onClick={() => setRangeIdx((i) => (i + 1) % RANGES_CM.length)}
@@ -663,7 +664,7 @@ export function LiquidRadarView({
             ±{(halfSpanCm / 100).toFixed(1)} m
           </button>
 
-          {sourceMode === "sandbox" && (
+          {!embedded && sourceMode === "sandbox" && (
             <>
               <button
                 type="button"
@@ -695,27 +696,20 @@ export function LiquidRadarView({
             </>
           )}
 
-          <button
-            type="button"
-            onClick={() => setCompassFollow((v) => !v)}
-            className={`hidden h-8 rounded-full border px-2.5 text-[11px] backdrop-blur-md transition-colors sm:inline-flex sm:items-center ${
-              compassFollow
-                ? "border-signal/60 bg-signal/20 text-signal"
-                : "border-white/15 bg-black/55 text-white/65 hover:text-white"
-            }`}
-            title="Rotar el mapa según la brújula del teléfono"
-          >
-            {compassFollow ? "Rumbo" : "Norte"}
-          </button>
-
-          <button
-            type="button"
-            onClick={emitChirp}
-            aria-label="Emitir pulso acústico"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/55 text-signal backdrop-blur-md transition-colors hover:border-signal/60"
-          >
-            <WavePulseIcon size={14} />
-          </button>
+          {!embedded && (
+            <button
+              type="button"
+              onClick={() => setCompassFollow((v) => !v)}
+              className={`hidden h-8 rounded-full border px-2.5 text-[11px] backdrop-blur-md transition-colors sm:inline-flex sm:items-center ${
+                compassFollow
+                  ? "border-signal/60 bg-signal/20 text-signal"
+                  : "border-white/15 bg-black/55 text-white/65 hover:text-white"
+              }`}
+              title="Rotar el mapa según la brújula del teléfono"
+            >
+              {compassFollow ? "Rumbo" : "Norte"}
+            </button>
+          )}
 
           {onExit && (
             <button
@@ -851,15 +845,15 @@ export function LiquidRadarView({
           })}
       </div>
 
-      {/* Bottom hint + iOS 26 Liquid Glass Capsule Switcher */}
+      {/* Bottom capsule switcher */}
       <div
         className={`pointer-events-none absolute inset-x-0 z-30 flex flex-col items-center gap-2.5 px-4 ${
-          embedded ? "bottom-20" : "bottom-[76px]"
+          embedded ? "bottom-4" : "bottom-4 md:bottom-[76px]"
         }`}
       >
-        {sourceMode === "sandbox" && (
+        {!embedded && sourceMode === "sandbox" && (
           <p className="rounded-full border border-white/10 bg-black/45 px-3 py-1 text-[11px] text-white/65 backdrop-blur-md">
-            Arrastrá una burbuja para fusionar · Arrastrá el fondo o tocá un punto en el borde para caminar
+            Arrastrá una burbuja para fusionar · Tocá un borde para caminar
           </p>
         )}
 
@@ -867,14 +861,28 @@ export function LiquidRadarView({
           <div
             role="tablist"
             aria-label="Modo del celular"
-            className="pointer-events-auto relative grid grid-cols-2 rounded-full border border-white/20 bg-white/8 p-1 shadow-[0_12px_40px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-xl"
+            className="pointer-events-auto relative grid grid-cols-3 rounded-full border border-white/20 bg-white/8 p-1 shadow-[0_12px_40px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-xl"
           >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSubMode === "dino"}
+              onClick={() => onSubModeChange("dino")}
+              className={`flex min-w-[88px] flex-col items-center justify-center gap-0.5 rounded-full px-3.5 py-2 text-[11px] font-medium transition-all duration-200 ${
+                activeSubMode === "dino"
+                  ? "bg-white/22 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]"
+                  : "text-white/65 hover:text-white"
+              }`}
+            >
+              <DinoIcon size={17} />
+              Dino
+            </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeSubMode === "radar"}
               onClick={() => onSubModeChange("radar")}
-              className={`flex min-w-[112px] flex-col items-center justify-center gap-0.5 rounded-full px-5 py-2 text-[11px] font-medium transition-all duration-200 ${
+              className={`flex min-w-[88px] flex-col items-center justify-center gap-0.5 rounded-full px-3.5 py-2 text-[11px] font-medium transition-all duration-200 ${
                 activeSubMode === "radar"
                   ? "bg-white/22 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]"
                   : "text-white/65 hover:text-white"
@@ -891,7 +899,7 @@ export function LiquidRadarView({
               role="tab"
               aria-selected={activeSubMode === "sensor"}
               onClick={() => onSubModeChange("sensor")}
-              className={`flex min-w-[112px] flex-col items-center justify-center gap-0.5 rounded-full px-5 py-2 text-[11px] font-medium transition-all duration-200 ${
+              className={`flex min-w-[88px] flex-col items-center justify-center gap-0.5 rounded-full px-3.5 py-2 text-[11px] font-medium transition-all duration-200 ${
                 activeSubMode === "sensor"
                   ? "bg-white/22 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]"
                   : "text-white/65 hover:text-white"

@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AcousticRippleGrid } from "@/components/bits/AcousticRippleGrid";
-import { HostRadarIcon, LiquidOrbsIcon, MonitorIcon, PhoneSensorIcon, WavePulseIcon } from "@/components/bits/Icons";
+import { DinoIcon, HostRadarIcon, LiquidOrbsIcon, MonitorIcon, PhoneSensorIcon, WavePulseIcon } from "@/components/bits/Icons";
 import { SpotlightCard } from "@/components/bits/SpotlightCard";
 import { StarBorder } from "@/components/bits/StarBorder";
+import { DinoPhoneView } from "@/components/dino/DinoPhoneView";
+import { IDLE_TELEMETRY, type PhoneTelemetryInput } from "@/components/dino/types";
 import { LiquidRadarView } from "@/components/radar/LiquidRadarView";
 import { AttitudeIndicator } from "@/components/ui/AttitudeIndicator";
 import { Mark } from "@/components/ui/Mark";
@@ -141,8 +143,15 @@ export default function PhoneView() {
 
             <div className="space-y-3 border-t border-line pt-4 text-[12px]">
               <Link
+                href={validCode ? `/dino?code=${code}` : "/dino"}
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-[8px] border border-signal/45 bg-signal/15 font-semibold text-signal transition-colors hover:bg-signal/20"
+              >
+                <DinoIcon size={15} />
+                Abrir Dino Tamagotchi
+              </Link>
+              <Link
                 href={validCode ? `/radar?code=${code}` : "/radar"}
-                className="flex h-10 w-full items-center justify-center gap-2 rounded-[8px] border border-signal/35 bg-signal/10 font-medium text-signal transition-colors hover:bg-signal/15"
+                className="flex h-9 w-full items-center justify-center gap-2 rounded-[8px] border border-line bg-ink-2 font-medium text-text-dim transition-colors hover:border-signal/40 hover:text-text"
               >
                 <LiquidOrbsIcon size={15} />
                 Probar Radar Líquido de proximidad
@@ -189,11 +198,16 @@ function Streaming({
   onLeave: () => void;
 }) {
   const [device, setDevice] = useState(initialDevice);
-  const [subMode, setSubMode] = useState<"radar" | "sensor">("radar");
+  const [subMode, setSubMode] = useState<"dino" | "radar" | "sensor">("dino");
   const session = useMotionSession({ code, name, role: "peer", device });
   const [last, setLast] = useState<MotionSample | null>(null);
   const latest = useRef<{ alpha: number; beta: number; gamma: number } | null>(null);
   const motion = useRef<{ accel: number | null; rotationRate: number | null }>({ accel: null, rotationRate: null });
+  const dinoTelemetryRef = useRef<PhoneTelemetryInput>({
+    ...IDLE_TELEMETRY,
+    battery: initialDevice?.battery ?? null,
+    platform: initialDevice?.label ?? null,
+  });
   const { sendMotion } = session;
 
   useEffect(() => {
@@ -223,6 +237,14 @@ function Streaming({
       };
       sendMotion(sample);
       setLast(sample);
+      const att = attitude(flatOrientationToQuat(o.alpha, o.beta, o.gamma));
+      dinoTelemetryRef.current.pitchDeg = att.pitch;
+      dinoTelemetryRef.current.rollDeg = att.roll;
+      dinoTelemetryRef.current.headingDeg = att.heading;
+      dinoTelemetryRef.current.pose = att.pose;
+      dinoTelemetryRef.current.accel = sample.accel;
+      dinoTelemetryRef.current.rotationRate = sample.rotationRate;
+      dinoTelemetryRef.current.hz = SEND_HZ;
     }, 1000 / SEND_HZ);
 
     // Battery changes slowly; refresh it now and then so the map stays honest.
@@ -245,6 +267,35 @@ function Streaming({
   const a = o ? attitude(flatOrientationToQuat(o.alpha, o.beta, o.gamma)) : null;
   const streaming = session.connection === "connected" && a !== null;
 
+  if (subMode === "dino") {
+    return (
+      <main className="relative h-dvh w-screen overflow-hidden bg-[#323e4f]">
+        <DinoPhoneView
+          sessionCode={code}
+          externalSession={{
+            selfId: session.selfId,
+            selfName: name,
+            members: session.members,
+            connection: session.connection,
+            dinoStates: session.dinoStates,
+            pairDistances: session.pairDistances,
+            sendDinoState: session.sendDinoState,
+            sendDinoEvent: session.sendDinoEvent,
+            sendRoomDistance: session.sendRoomDistance,
+            subscribeDinoEvents: session.subscribeDinoEvents,
+            telemetryRef: dinoTelemetryRef,
+            battery: device?.battery ?? null,
+            platform: device?.label ?? null,
+          }}
+          embedded
+          activeSubMode="dino"
+          onSubModeChange={setSubMode}
+          onExit={onLeave}
+        />
+      </main>
+    );
+  }
+
   if (subMode === "radar") {
     return (
       <main className="relative h-dvh w-screen overflow-hidden bg-black">
@@ -265,7 +316,7 @@ function Streaming({
   }
 
   return (
-    <main className="relative h-dvh overflow-y-auto bg-ink-0 pb-40">
+    <main className="relative h-dvh overflow-y-auto bg-ink-0 pb-24">
       <div className="mx-auto flex min-h-dvh w-full max-w-[440px] flex-col gap-5 p-5">
         <header className="flex items-center justify-between rounded-[12px] border border-line bg-ink-1 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -331,21 +382,31 @@ function Streaming({
         </p>
       </div>
 
-      {/* Matching iOS 26 Liquid Glass capsule switcher to flip back to Proximity Radar */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-4">
+      {/* Matching 3-way capsule switcher to flip between Dino, Proximity Radar, and Horizon */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4">
         <div
           role="tablist"
           aria-label="Modo del celular"
-          className="pointer-events-auto grid grid-cols-2 rounded-full border border-white/20 bg-ink-1/85 p-1 shadow-[0_12px_40px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-xl"
+          className="pointer-events-auto grid grid-cols-3 rounded-full border border-line-strong bg-ink-1/95 p-1 shadow-[0_12px_40px_rgba(0,0,0,0.65)]"
         >
           <button
             type="button"
             role="tab"
             aria-selected={false}
-            onClick={() => setSubMode("radar")}
-            className="flex min-w-[112px] flex-col items-center justify-center gap-0.5 rounded-full px-5 py-2 text-[11px] font-medium text-white/65 transition-all hover:text-white"
+            onClick={() => setSubMode("dino")}
+            className="flex min-w-[88px] flex-col items-center justify-center gap-0.5 rounded-full px-3.5 py-2 text-[11px] font-medium text-text-dim transition-all hover:text-text"
           >
-            <LiquidOrbsIcon size={18} />
+            <DinoIcon size={17} />
+            Dino
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={false}
+            onClick={() => setSubMode("radar")}
+            className="flex min-w-[88px] flex-col items-center justify-center gap-0.5 rounded-full px-3.5 py-2 text-[11px] font-medium text-text-dim transition-all hover:text-text"
+          >
+            <LiquidOrbsIcon size={17} />
             Proximidad
           </button>
           <button
@@ -353,9 +414,9 @@ function Streaming({
             role="tab"
             aria-selected={true}
             onClick={() => setSubMode("sensor")}
-            className="flex min-w-[112px] flex-col items-center justify-center gap-0.5 rounded-full bg-white/20 px-5 py-2 text-[11px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]"
+            className="flex min-w-[88px] flex-col items-center justify-center gap-0.5 rounded-full bg-signal px-3.5 py-2 text-[11px] font-semibold text-ink-0"
           >
-            <svg width="18" height="18" viewBox="0 0 24 18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+            <svg width="17" height="17" viewBox="0 0 24 18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
               <rect x="2" y="4" width="20" height="10" rx="5" />
               <circle cx="12" cy="9" r="2.2" fill="currentColor" stroke="none" />
             </svg>

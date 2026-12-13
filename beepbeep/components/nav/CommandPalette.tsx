@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowRightIcon,
   Cube3DIcon,
+  DinoIcon,
   HomeIcon,
   HostRadarIcon,
   LiquidOrbsIcon,
@@ -62,6 +63,15 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   };
 
   const items = [
+    {
+      id: "dino",
+      label: "Dino Tamagotchi · Demo Hackathon",
+      hint: "Dinosaurios pixel-art que se miran al acercarse y cruzan de pantalla al pegar celus",
+      badge: pathname === "/dino" ? "Actual" : "Demo",
+      icon: DinoIcon,
+      accent: true,
+      action: () => go(effectiveCode === "DEMO42" ? "/dino" : `/dino?code=${effectiveCode}`, effectiveCode),
+    },
     {
       id: "new-host",
       label: "Crear nueva sesión Host",

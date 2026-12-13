@@ -1,5 +1,7 @@
 import {
   type DeviceInfo,
+  type DinoEventPayload,
+  type DinoStatePayload,
   type Member,
   type MemberRole,
   MOTION_PATH,
@@ -7,6 +9,7 @@ import {
   type MotionSample,
   type PeerId,
   parseMotionServerMessage,
+  type RoomDistancePayload,
   type SessionCode,
 } from "./protocol";
 
@@ -19,6 +22,9 @@ export type MotionClientEvents = {
   connection: (state: ConnectionState) => void;
   members: (members: Member[]) => void;
   motion: (peerId: PeerId, sample: MotionSample) => void;
+  dinoState: (peerId: PeerId, state: DinoStatePayload) => void;
+  dinoEvent: (peerId: PeerId, event: DinoEventPayload) => void;
+  roomDistance: (distance: RoomDistancePayload) => void;
 };
 
 /**
@@ -60,6 +66,9 @@ export class MotionClient {
     connection: new Set(),
     members: new Set(),
     motion: new Set(),
+    dinoState: new Set(),
+    dinoEvent: new Set(),
+    roomDistance: new Set(),
   };
 
   constructor(
@@ -101,6 +110,21 @@ export class MotionClient {
     this.send({ type: "peer.motion", sample });
   }
 
+  /** Broadcast this phone's Dino Tamagotchi state. */
+  sendDinoState(state: DinoStatePayload) {
+    this.send({ type: "dino.state", state });
+  }
+
+  /** Broadcast a Dino interaction or cross-screen visit event. */
+  sendDinoEvent(event: DinoEventPayload) {
+    this.send({ type: "dino.event", event });
+  }
+
+  /** Broadcast a measured or demo pair distance to all peers in the session. */
+  sendRoomDistance(distance: RoomDistancePayload) {
+    this.send({ type: "room.distance", distance });
+  }
+
   private connect() {
     this.emit("connection", this.attempt === 0 ? "connecting" : "reconnecting");
     const ws = new WebSocket(motionUrl());
@@ -114,7 +138,10 @@ export class MotionClient {
       const msg = parseMotionServerMessage(String(ev.data));
       if (!msg) return;
       if (msg.type === "motion.members") this.emit("members", msg.members);
-      else this.emit("motion", msg.peerId, msg.sample);
+      else if (msg.type === "peer.motion") this.emit("motion", msg.peerId, msg.sample);
+      else if (msg.type === "dino.state") this.emit("dinoState", msg.peerId, msg.state);
+      else if (msg.type === "dino.event") this.emit("dinoEvent", msg.peerId, msg.event);
+      else if (msg.type === "room.distance") this.emit("roomDistance", msg.distance);
     };
     ws.onclose = () => {
       if (this.ws === ws) this.ws = null;

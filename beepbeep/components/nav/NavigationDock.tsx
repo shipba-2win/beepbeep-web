@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   CommandIcon,
   Cube3DIcon,
+  DinoIcon,
   HomeIcon,
   HostRadarIcon,
   LiquidOrbsIcon,
@@ -67,6 +68,14 @@ export function NavigationDock() {
       icon: HomeIcon,
     },
     {
+      id: "dino",
+      label: "Dino Tamagotchi",
+      shortLabel: "Dino",
+      href: activeCode === "DEMO42" ? "/dino" : `/dino?code=${activeCode}`,
+      active: pathname.startsWith("/dino"),
+      icon: DinoIcon,
+    },
+    {
       id: "radar",
       label: "Radar Líquido",
       shortLabel: "Radar",
@@ -108,11 +117,18 @@ export function NavigationDock() {
     },
   ];
 
+  // In phone mode (/phone), the phone's own Dino | Proximidad | Horizonte switcher owns the bottom edge.
+  if (pathname.startsWith("/phone")) return null;
+
+  const hideOnMobile = pathname.startsWith("/dino") || pathname.startsWith("/radar");
+
   return (
     <>
       <nav
         aria-label="Navegación entre modos"
-        className="pointer-events-none fixed inset-x-0 bottom-3 z-[70] flex justify-center px-3"
+        className={`pointer-events-none fixed inset-x-0 bottom-3 z-[70] justify-center px-3 ${
+          hideOnMobile ? "hidden md:flex" : "flex"
+        }`}
       >
         <div
           ref={dockRef}

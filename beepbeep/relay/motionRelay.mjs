@@ -9,11 +9,17 @@ import { MOTION_PATH, MotionClientMessage } from "../lib/motion/protocol.ts";
 /** A disconnected member keeps its seat this long, so a reconnect resumes it. */
 const SEAT_GRACE_MS = 60_000;
 const HEARTBEAT_MS = 15_000;
+/** Two phones spiking acceleration within this window trigger a live cross-screen dino bump. */
+const BUMP_ACCEL_THRESHOLD = 6.5;
+const BUMP_WINDOW_MS = 480;
+const BUMP_COOLDOWN_MS = 3500;
 
 /** Serve the Motion relay on `MOTION_PATH` of an existing HTTP server. Returns live counts for health checks. */
 export function attachMotionRelay(server) {
-  /** @type {Map<string, Map<string, { member: import("../lib/motion/protocol.ts").Member, ws: import("ws").WebSocket | null, dropTimer: NodeJS.Timeout | null }>>} */
+  /** @type {Map<string, Map<string, { member: import("../lib/motion/protocol.ts").Member, ws: import("ws").WebSocket | null, dropTimer: NodeJS.Timeout | null, dinoState: import("../lib/motion/protocol.ts").DinoStatePayload | null, lastBumpAt: number }>>} */
   const sessions = new Map();
+  /** @type {Map<string, number>} */
+  const pairBumpCooldowns = new Map();
 
   const wss = new WebSocketServer({ noServer: true });
 
@@ -65,16 +71,78 @@ export function attachMotionRelay(server) {
           },
           ws,
           dropTimer: null,
+          dinoState: existing?.dinoState ?? null,
+          lastBumpAt: existing?.lastBumpAt ?? 0,
         });
         joined = { code: msg.code, peerId: msg.peerId };
         broadcastMembers(msg.code);
+        // Replay existing dino states so newly joined peers & observers see everyone's dinos immediately.
+        for (const [id, seat] of seats) {
+          if (id !== msg.peerId && seat.dinoState) {
+            send(ws, { type: "dino.state", peerId: id, state: seat.dinoState });
+          }
+        }
         return;
       }
 
-      if (msg.type === "peer.motion" && joined) {
-        const seats = sessions.get(joined.code);
+      if (!joined) return;
+      const seats = sessions.get(joined.code);
+      if (!seats) return;
+
+      if (msg.type === "peer.motion") {
         const out = { type: "peer.motion", peerId: joined.peerId, sample: msg.sample };
-        for (const [id, seat] of seats ?? []) if (id !== joined.peerId) send(seat.ws, out);
+        for (const [id, seat] of seats) if (id !== joined.peerId) send(seat.ws, out);
+
+        // Real phone bump detection: simultaneous accelerometer tap on two phones launches a visit!
+        if (typeof msg.sample.accel === "number" && msg.sample.accel >= BUMP_ACCEL_THRESHOLD) {
+          const now = Date.now();
+          const selfSeat = seats.get(joined.peerId);
+          if (selfSeat) {
+            selfSeat.lastBumpAt = now;
+            for (const [otherId, otherSeat] of seats) {
+              if (otherId === joined.peerId || otherSeat.member.role !== "peer" || otherSeat.member.status !== "connected") continue;
+              if (now - otherSeat.lastBumpAt <= BUMP_WINDOW_MS) {
+                const pairKey = [joined.code, joined.peerId, otherId].sort().join("|");
+                const lastPair = pairBumpCooldowns.get(pairKey) ?? 0;
+                if (now - lastPair > BUMP_COOLDOWN_MS) {
+                  pairBumpCooldowns.set(pairKey, now);
+                  const bumpMsg = {
+                    type: "dino.event",
+                    peerId: joined.peerId,
+                    event: {
+                      action: "bump",
+                      targetPeerId: otherId,
+                      species: selfSeat.dinoState?.species ?? "doux",
+                      dinoName: selfSeat.dinoState?.dinoName ?? selfSeat.member.name,
+                    },
+                  };
+                  for (const seat of seats.values()) send(seat.ws, bumpMsg);
+                  break;
+                }
+              }
+            }
+          }
+        }
+        return;
+      }
+
+      if (msg.type === "dino.state") {
+        const selfSeat = seats.get(joined.peerId);
+        if (selfSeat) selfSeat.dinoState = msg.state;
+        const out = { type: "dino.state", peerId: joined.peerId, state: msg.state };
+        for (const [id, seat] of seats) if (id !== joined.peerId) send(seat.ws, out);
+        return;
+      }
+
+      if (msg.type === "dino.event") {
+        const out = { type: "dino.event", peerId: joined.peerId, event: msg.event };
+        for (const [id, seat] of seats) if (id !== joined.peerId) send(seat.ws, out);
+        return;
+      }
+
+      if (msg.type === "room.distance") {
+        const out = { type: "room.distance", distance: msg.distance };
+        for (const [id, seat] of seats) if (id !== joined.peerId) send(seat.ws, out);
       }
     });
 

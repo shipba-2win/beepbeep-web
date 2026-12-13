@@ -13,6 +13,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: [...lanIps, "*.trycloudflare.com", "*.ngrok-free.app", "*.ngrok.app"],
   experimental: {
     agentFeedback: true,
+    turbopackPluginRuntimeStrategy: "workerThreads",
   },
   cacheComponents: true,
   partialPrefetching: true,

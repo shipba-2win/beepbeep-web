@@ -9,6 +9,7 @@ import { DecryptedText } from "@/components/bits/DecryptedText";
 import {
   ArrowRightIcon,
   Cube3DIcon,
+  DinoIcon,
   HostRadarIcon,
   LiquidOrbsIcon,
   MonitorIcon,
@@ -86,10 +87,14 @@ export function LandingView() {
           </Link>
 
           <nav className="hidden items-center gap-6 text-[13px] text-text-dim md:flex" aria-label="Secciones">
+            <Link href="/dino" className="inline-flex items-center gap-1.5 font-semibold text-signal transition-opacity hover:opacity-85">
+              <DinoIcon size={15} />
+              Dino Tamagotchi
+            </Link>
             <a href="#modos" className="transition-colors hover:text-text">
               Modos
             </a>
-            <Link href="/radar" className="inline-flex items-center gap-1.5 font-medium text-signal transition-opacity hover:opacity-85">
+            <Link href="/radar" className="inline-flex items-center gap-1.5 transition-colors hover:text-text">
               <LiquidOrbsIcon size={14} />
               Radar Líquido
             </Link>
@@ -192,6 +197,41 @@ export function LandingView() {
         </div>
 
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-12">
+          {/* Flagship Hackathon Demo Spotlight Card: Dino Tamagotchi */}
+          <SpotlightCard className="border-signal/60 bg-ink-1 lg:col-span-12">
+            <div className="flex flex-col justify-between gap-6 p-6 md:flex-row md:items-center">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-signal/60 bg-signal/15 text-signal">
+                    <DinoIcon size={21} />
+                  </span>
+                  <span className="num rounded-full border border-signal/50 bg-signal/15 px-2.5 py-0.5 text-[11px] font-semibold text-signal">
+                    Demo Principal · Multi-Celular Pixel Art
+                  </span>
+                </div>
+                <h3 className="pt-1 text-[24px] font-semibold">Dino Tamagotchi · Dinos que cruzan de pantalla</h3>
+                <p className="max-w-[70ch] text-[13px] leading-relaxed text-text-dim">
+                  Cada celular conectado genera su propio prado pixel-art con su dinosaurio. Reaccionan a la inclinación, sacudidas, batería y pulsos acústicos. Cuando acercás dos celulares se corren al borde y se quedan mirando; al pegarlos, se abre un puente de madera y uno cruza físicamente a la pantalla del otro para charlar y festejar juntos.
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                <Link
+                  href="/dino"
+                  className="inline-flex h-11 items-center gap-2 rounded-[8px] bg-signal px-5 text-[13px] font-semibold text-ink-0 transition-opacity hover:opacity-90"
+                >
+                  <DinoIcon size={16} />
+                  Abrir Dino Demo
+                </Link>
+                <Link
+                  href="/dino?mode=phone"
+                  className="inline-flex h-11 items-center gap-2 rounded-[8px] border border-line-strong bg-ink-2 px-4 text-[13px] font-medium text-text transition-colors hover:border-signal/60 hover:text-signal"
+                >
+                  Mi Celu
+                </Link>
+              </div>
+            </div>
+          </SpotlightCard>
+
           {/* Featured full-width Spotlight Card: Liquid Glass Proximity Radar */}
           <SpotlightCard className="border-signal/35 lg:col-span-12">
             <div className="flex flex-col justify-between gap-6 p-6 md:flex-row md:items-center">
