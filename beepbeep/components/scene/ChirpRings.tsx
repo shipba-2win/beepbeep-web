@@ -15,7 +15,7 @@ interface Ring {
 }
 
 const LIFE = 1.6;
-const REACH = 1.5;
+const REACH = 0.9;
 
 /** The one decorative motion: a thin ring leaves a device when it chirps. */
 export function ChirpRings({ source, enabled }: { source: Pick<RangingSource, "subscribeChirps"> | null; enabled: boolean }) {

@@ -4,6 +4,8 @@
  * these with its zod-derived types; nothing else in the UI should need to change.
  */
 
+export type ModelKind = "iphone17" | "iphone14" | "android" | "tablet" | "laptop";
+
 export type DeviceState = "connecting" | "ready" | "reconnecting" | "lost";
 
 /** Quaternion as [x, y, z, w], device frame to world frame. */
@@ -13,6 +15,8 @@ export interface DeviceSnapshot {
   id: string;
   label: string;
   state: DeviceState;
+  /** Which 3D model represents this device. */
+  kind: ModelKind;
   /** Physical body size in millimetres: width, height, thickness. */
   sizeMm: { w: number; h: number; d: number };
   orientation: Quat;

@@ -1,17 +1,32 @@
-import type { DeviceSnapshot } from "./types";
+import type { DeviceSnapshot, ModelKind } from "./types";
 
-/** Body sizes in mm: width, height, thickness. Browsers cannot report physical size, so this is a lookup. */
-export const KNOWN_MODELS: Record<string, DeviceSnapshot["sizeMm"]> = {
-  "iPhone 15": { w: 71.6, h: 147.6, d: 7.8 },
-  "iPhone 15 Pro Max": { w: 76.7, h: 159.9, d: 8.3 },
-  "Pixel 8": { w: 70.8, h: 150.5, d: 8.9 },
-  "Galaxy S24": { w: 70.6, h: 147, d: 7.6 },
-  "Moto G": { w: 74.5, h: 162, d: 8.4 },
-  "MacBook 14": { w: 312.6, h: 221.2, d: 15.5 },
+export interface ModelSpec {
+  kind: ModelKind;
+  /** Display name, also used as the device label in the simulator. */
+  name: string;
+  /** Body size in mm: width, height (long side), thickness. Laptops: width, depth, base thickness. */
+  sizeMm: DeviceSnapshot["sizeMm"];
+  isHost: boolean;
+  /** Metres above the device centre where its tag floats. */
+  tagLift: number;
+}
+
+/** Browsers cannot report physical size, so sizes come from this table by model kind. */
+export const MODELS: Record<ModelKind, ModelSpec> = {
+  iphone17: { kind: "iphone17", name: "iPhone 17", sizeMm: { w: 71.9, h: 150, d: 8.75 }, isHost: false, tagLift: 0.1 },
+  iphone14: { kind: "iphone14", name: "iPhone 14", sizeMm: { w: 71.5, h: 146.7, d: 7.8 }, isHost: false, tagLift: 0.1 },
+  android: { kind: "android", name: "Xiaomi 14", sizeMm: { w: 71.5, h: 152.8, d: 8.2 }, isHost: false, tagLift: 0.1 },
+  tablet: { kind: "tablet", name: "Tablet", sizeMm: { w: 178.5, h: 247.6, d: 5.3 }, isHost: false, tagLift: 0.16 },
+  laptop: { kind: "laptop", name: "ThinkPad", sizeMm: { w: 315, h: 215, d: 17.7 }, isHost: true, tagLift: 0.27 },
 };
 
-export const DEFAULT_SIZE = { w: 71, h: 147, d: 8 } as const;
+export const PHONE_KINDS: ModelKind[] = ["iphone17", "iphone14", "android", "tablet"];
 
-export function sizeFor(model: string | undefined): DeviceSnapshot["sizeMm"] {
-  return (model && KNOWN_MODELS[model]) || { ...DEFAULT_SIZE };
+/** Best guess of a model from a user-agent style label, for real devices that do not name a kind. */
+export function kindFromLabel(label: string): ModelKind {
+  if (/iPad|tablet/i.test(label)) return "tablet";
+  if (/iPhone/i.test(label)) return /iOS 1[0-6]\b/.test(label) ? "iphone14" : "iphone17";
+  if (/Android/i.test(label)) return "android";
+  if (/Mac|Windows|Linux|ThinkPad/i.test(label)) return "laptop";
+  return "android";
 }

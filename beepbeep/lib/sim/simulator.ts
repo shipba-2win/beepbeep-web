@@ -1,10 +1,10 @@
-import { KNOWN_MODELS } from "../devices";
-import type { DeviceSnapshot, DeviceState, PairDistance, Quat, RangingSnapshot, RangingSource } from "../types";
+import { MODELS, PHONE_KINDS } from "../devices";
+import type { DeviceSnapshot, DeviceState, ModelKind, PairDistance, Quat, RangingSnapshot, RangingSource } from "../types";
 
 interface SimDevice {
   id: string;
   label: string;
-  model: string;
+  kind: ModelKind;
   isHost: boolean;
   /** Ground-truth position on the table, centimetres. */
   x: number;
@@ -41,10 +41,10 @@ export class Simulator implements RangingSource {
   private counter = 0;
 
   constructor() {
-    this.add("MacBook 14", true, 0, 0);
-    this.add("iPhone 15", false, 45, -10);
-    this.add("Pixel 8", false, 20, 38);
-    this.add("Galaxy S24", false, 70, 30);
+    this.add("laptop", 0, 0);
+    this.add("iphone17", 52, -12);
+    this.add("android", 24, 42);
+    this.add("iphone14", 82, 34);
     this.snapshot = this.build();
   }
 
@@ -82,14 +82,13 @@ export class Simulator implements RangingSource {
 
   // Controls used by the developer panel.
 
-  add(model: string, isHost = false, x?: number, z?: number): string {
+  add(kind: ModelKind, x?: number, z?: number): string {
     const id = `d${++this.counter}`;
-    const n = this.devices.length;
     this.devices.push({
       id,
-      label: isHost ? "Laptop" : `Celular ${n}`,
-      model,
-      isHost,
+      label: this.devices.some((x) => x.kind === kind) ? `${MODELS[kind].name} ${this.devices.filter((x) => x.kind === kind).length + 1}` : MODELS[kind].name,
+      kind,
+      isHost: MODELS[kind].isHost,
       x: x ?? 20 + this.rand() * 70,
       z: z ?? -10 + this.rand() * 55,
       state: "connecting",
@@ -104,8 +103,7 @@ export class Simulator implements RangingSource {
   }
 
   addPhone() {
-    const models = Object.keys(KNOWN_MODELS).filter((m) => m !== "MacBook 14");
-    return this.add(models[this.devices.length % models.length]);
+    return this.add(PHONE_KINDS[this.devices.length % PHONE_KINDS.length]);
   }
 
   remove(id: string) {
@@ -181,7 +179,8 @@ export class Simulator implements RangingSource {
       id: d.id,
       label: d.label,
       state: d.state,
-      sizeMm: KNOWN_MODELS[d.model],
+      kind: d.kind,
+      sizeMm: MODELS[d.kind].sizeMm,
       orientation: eulerToQuat(d.pitch, d.yaw, d.roll),
       isHost: d.isHost,
     }));

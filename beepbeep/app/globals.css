@@ -125,6 +125,8 @@ body {
   background: var(--ink-0);
   font-size: 12px;
   white-space: nowrap;
+  /* Lift above the device in screen space so a top-down view never hides the model under its tag. */
+  transform: translateY(-34px);
   transition: border-color 200ms var(--ease-out);
 }
 .scene-tag.is-selected {

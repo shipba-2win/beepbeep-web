@@ -9,6 +9,7 @@ import { useMap } from "@/lib/store";
 import { colors } from "@/lib/theme";
 import type { RangingSource } from "@/lib/types";
 import { ChirpRings } from "./ChirpRings";
+import { StudioLight } from "./StudioLight";
 import { DeviceModel } from "./DeviceModel";
 import { DistanceRulers } from "./DistanceRulers";
 import { Floor } from "./Floor";
@@ -32,9 +33,8 @@ export function MapScene({ source }: { source: Pick<RangingSource, "subscribeChi
     >
       <color attach="background" args={[colors.ink0]} />
       <fog attach="fog" args={[colors.ink0, 3, 9]} />
-      <ambientLight intensity={0.55} />
-      <directionalLight position={[1.5, 3, 1]} intensity={1.6} />
-      <directionalLight position={[-2, 1.5, -1]} intensity={0.4} color="#9fb4d6" />
+      <StudioLight />
+      <directionalLight position={[1.5, 3, 1]} intensity={1.1} />
       <SceneContents source={source} reduced={reduced} />
       {!reduced && (
         <EffectComposer multisampling={4}>
