@@ -1,0 +1,15 @@
+# Motion relay (WebSocket) for the deployed web. Vercel hosts the pages but cannot keep
+# WebSockets open, so the relay runs here; the web points at it with NEXT_PUBLIC_MOTION_URL.
+services:
+  - type: web
+    name: beepbeep-relay
+    runtime: node
+    plan: free
+    rootDir: beepbeep
+    buildCommand: npm install
+    startCommand: npm run relay
+    healthCheckPath: /health
+    envVars:
+      # relay.mjs imports the protocol's .ts file directly: needs Node's built-in type stripping (22.18+).
+      - key: NODE_VERSION
+        value: 22.20.0

@@ -21,6 +21,18 @@ export type MotionClientEvents = {
   motion: (peerId: PeerId, sample: MotionSample) => void;
 };
 
+/**
+ * Where the Motion relay lives. Same origin by default (server.mjs serves pages and relay on one
+ * port); set NEXT_PUBLIC_MOTION_URL when the web is hosted apart from it, e.g. on Vercel,
+ * which cannot keep WebSockets open: wss://beepbeep-relay.onrender.com/motion
+ */
+export function motionUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_MOTION_URL;
+  if (configured) return configured;
+  const { protocol, host } = window.location;
+  return `${protocol === "https:" ? "wss:" : "ws:"}//${host}${MOTION_PATH}`;
+}
+
 const PEER_ID_KEY = "beepbeep.peerId";
 
 /** Stable per tab (sessionStorage) so a reconnect or reload keeps the same seat. */
@@ -91,8 +103,7 @@ export class MotionClient {
 
   private connect() {
     this.emit("connection", this.attempt === 0 ? "connecting" : "reconnecting");
-    const { protocol, host } = window.location;
-    const ws = new WebSocket(`${protocol === "https:" ? "wss:" : "ws:"}//${host}${MOTION_PATH}`);
+    const ws = new WebSocket(motionUrl());
     this.ws = ws;
     ws.onopen = () => {
       this.attempt = 0;
