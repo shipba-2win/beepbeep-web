@@ -137,13 +137,18 @@ function layoutFromRounds(
   // well out of reach, so they never open a bridge with a measured one.
   const placedIds = new Set(placed.map((n) => n.id));
   const waiting = [...liveIds].filter((id) => !placedIds.has(id));
-  const waitGap = (CURIOUS_DIST_CM + 30 - 2) * PX_PER_CM;
+  // Measured gaps are the truth and keep their size; only the waiting gaps give up room, and
+  // never below a safe distance (past undocking), even if a card then leaves the screen.
   const cards = placed.length + waiting.length;
   const room = stageW - 80 - phoneW * cards;
-  const total = gaps.reduce((s, g) => s + g, 0) + waiting.length * waitGap;
-  const squeeze = total > room && total > 0 ? Math.max(0, room) / total : 1;
+  const measured = gaps.reduce((s, g) => s + g, 0);
+  const squeeze = measured > room && measured > 0 ? Math.max(0, room) / measured : 1;
+  const safeGap = (UNDOCK_DIST_CM + 6 - 2) * PX_PER_CM;
+  const maxWait = (CURIOUS_DIST_CM + 30 - 2) * PX_PER_CM;
+  const left = room - measured * squeeze;
+  const waitGap = waiting.length > 0 ? Math.min(maxWait, Math.max(safeGap, left / waiting.length)) : 0;
 
-  const width = phoneW * cards + total * squeeze;
+  const width = phoneW * cards + measured * squeeze + waitGap * waiting.length;
   let x = stageW / 2 - width / 2 + phoneW / 2;
   const y = stageH * 0.51;
   const out = new Map<string, { x: number; y: number }>();
@@ -152,7 +157,7 @@ function layoutFromRounds(
     out.set(n.id, { x, y });
   });
   for (const id of waiting) {
-    x += phoneW + waitGap * squeeze;
+    x += phoneW + waitGap;
     out.set(id, { x, y });
   }
   return out;
