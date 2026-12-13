@@ -1,6 +1,6 @@
 "use client";
 
-import { createDistanceTracker, DEFAULT_CHIRP_SPEC, NEAR_ULTRASONIC_CHIRP_SPEC } from "@beep-beep/sdk";
+import { createDistanceTracker, NEAR_ULTRASONIC_CHIRP_SPEC } from "@beep-beep/sdk";
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { alignTo, type Positions, positionsOf } from "@/lib/beepbeep/radarModel";
@@ -11,7 +11,7 @@ const COLORS = ["#c6f135", "#38bdf8", "#fb7185", "#fbbf24", "#34d399", "#f97316"
 
 type Chirp = { f0Hz: number; f1Hz: number; durationMs: number; fadeMs: number };
 type Preset = "default" | "ultra" | "custom";
-const PRESETS: Record<Exclude<Preset, "custom">, Chirp> = { default: DEFAULT_CHIRP_SPEC, ultra: NEAR_ULTRASONIC_CHIRP_SPEC };
+const PRESETS: Record<Exclude<Preset, "custom">, Chirp> = { default: { f0Hz: 2000, f1Hz: 6000, durationMs: 50, fadeMs: 5 }, ultra: NEAR_ULTRASONIC_CHIRP_SPEC };
 
 /** Same limits as the protocol's ChirpSpec; returns the problem or null. */
 function chirpProblem(c: Chirp): string | null {
@@ -64,7 +64,7 @@ export function useServerRadar(enabled: boolean, initialCode: string) {
   const [roomChirp, setRoomChirp] = useState<Chirp | null>(null);
   const [roundSec, setRoundSec] = useState<number | null>(null);
   const [beepsPerRound, setBeepsPerRound] = useState(0);
-  const [repeats, setRepeats] = useState(1);
+  const [repeats, setRepeats] = useState(3);
   const [excluded, setExcluded] = useState<string[]>([]);
   const [measuring, setMeasuring] = useState(false);
   const link = useRef<{ send: (msg: object) => void } | null>(null);
@@ -75,7 +75,9 @@ export function useServerRadar(enabled: boolean, initialCode: string) {
 
   const target = useRef<Positions>({});
   const phaseStart = useRef<number | null>(null);
-  const tracker = useRef(createDistanceTracker());
+  const tracker = useRef(
+    createDistanceTracker({ windowSize: 7, minGateCm: 5, gateSpreads: 3, followRounds: 3, measurementNoiseCm: 2, processNoiseCm: 0.25, staleAfterMs: 15_000 }),
+  );
   const peersRef = useRef<ServerPeer[]>([]);
   const anchor = useRef<string | null>(null);
   const colorOf = useRef(new Map<string, string>());
@@ -311,7 +313,7 @@ export function ServerPanel({ s }: { s: ServerRadarState }) {
                 key={k}
                 type="button"
                 onClick={() => s.setPreset(k)}
-                title={k === "default" ? "Audible 2-6 kHz" : k === "ultra" ? "Near-ultrasonic 17.5-20.5 kHz" : "Custom (up to 23 kHz)"}
+                title={k === "default" ? "Audible 2-6 kHz, 50 ms" : k === "ultra" ? "Near-ultrasonic 17.5-20.5 kHz" : "Custom (up to 23 kHz)"}
                 className={`h-7 rounded-full border border-white/15 px-1 text-[10px] ${s.preset === k ? "border-signal bg-signal/20 text-signal" : ""}`}
               >
                 {k === "default" ? "2-6 kHz" : k === "ultra" ? "17.5-20.5" : "Custom"}
