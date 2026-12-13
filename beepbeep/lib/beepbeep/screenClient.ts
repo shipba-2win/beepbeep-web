@@ -18,6 +18,7 @@ export function watch(
   onMessage: (msg: ServerMessage) => void,
   onStatus: (status: LinkStatus) => void,
   tokenKey = TOKEN_KEY,
+  chirp?: object,
 ) {
   let ws: WebSocket;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -28,7 +29,7 @@ export function watch(
   const send = (msg: object) => {
     if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
   };
-  const takeSeat = () => send(code ? { type: "session.join", code, ...SEAT } : { type: "session.create", ...SEAT });
+  const takeSeat = () => send(code ? { type: "session.join", code, ...SEAT } : { type: "session.create", ...SEAT, ...(chirp ? { chirp } : {}) });
 
   function connect() {
     ws = new WebSocket(serverUrl());
@@ -87,7 +88,7 @@ export function watch(
 }
 
 /** Asks the server for a fresh room code. The screen then joins it like any other observer. */
-export function createRoom(): Promise<string> {
+export function createRoom(chirp?: object): Promise<string> {
   return new Promise((resolve, reject) => {
     let done = false;
     const timeout = setTimeout(() => finish(new Error("The server did not answer")), 8000);
@@ -110,6 +111,7 @@ export function createRoom(): Promise<string> {
         if (status === "reconnecting" || status === "replaced") finish(new Error("Cannot reach the server"));
       },
       "beepbeep.create.resumeToken",
+      chirp,
     );
   });
 }

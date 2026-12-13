@@ -6,6 +6,7 @@ export type ServerPeer = Peer & { device?: DeviceInfo | null };
 
 export interface ServerState {
   code: string;
+  chirp?: { f0Hz: number; f1Hz: number; durationMs: number; fadeMs: number };
   peers: ServerPeer[];
   round: { phase: string } | null;
 }
