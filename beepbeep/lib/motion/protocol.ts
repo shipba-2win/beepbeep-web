@@ -3,12 +3,13 @@ import { z } from "zod";
 /**
  * Wire messages for Motion (device orientation + movement) streaming.
  *
- * TEMPORARY: @beepbeep/protocol has no Motion message yet. These schemas follow its style
- * (zod, `type` discriminator, glossary names) so they can move there as-is; see
- * docs/proposals/peer-motion.md. Until then the dev relay in server.mjs speaks them on `/motion`.
+ * The data now flows through beepbeep-server (`/ws`): `peer.motion`, `device` and `session.state`
+ * are server messages (see MotionClient.ts for the wire adapter). The `dino.*` and `room.distance`
+ * payloads below are NOT carried by the server and are local no-ops.
  */
 
-export const MOTION_PATH = "/motion";
+/** BeepBeep server WebSocket path (see beepbeep-server docs/frontend-migration.md). */
+export const MOTION_PATH = "/ws";
 
 /** Same alphabet as @beepbeep/protocol's SessionCode. */
 export const SESSION_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -59,7 +60,7 @@ export type MotionSample = z.infer<typeof MotionSample>;
 export const MemberRole = z.enum(["peer", "observer"]);
 export type MemberRole = z.infer<typeof MemberRole>;
 
-export const MemberStatus = z.enum(["connected", "disconnected"]);
+export const MemberStatus = z.enum(["connected", "ready", "disconnected"]);
 export type MemberStatus = z.infer<typeof MemberStatus>;
 
 export const Member = z.object({

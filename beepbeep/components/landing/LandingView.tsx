@@ -24,7 +24,7 @@ import { JoinForm } from "@/components/JoinForm";
 import { RoomPlate } from "@/components/RoomPlate";
 import { Mark } from "@/components/ui/Mark";
 import { copy } from "@/lib/copy";
-import { randomSessionCode } from "@/lib/motion/protocol";
+import { createSession } from "@/lib/motion/MotionClient";
 import { rememberSession, useLastSession } from "@/lib/sessionMemory";
 
 const PIPELINE = [
@@ -63,9 +63,12 @@ export function LandingView() {
   const [hoveredPair, setHoveredPair] = useState<[number, number] | null>([0, 1]);
 
   const launchNewHost = () => {
-    const fresh = randomSessionCode();
-    rememberSession(fresh);
-    router.push(`/s/${fresh}`);
+    createSession()
+      .then((fresh) => {
+        rememberSession(fresh);
+        router.push(`/s/${fresh}`);
+      })
+      .catch(() => {});
   };
 
   return (

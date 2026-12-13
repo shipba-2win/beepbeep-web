@@ -7,7 +7,8 @@ import { ArrowRightIcon, HostRadarIcon, MonitorIcon, PhoneSensorIcon, PlusIcon }
 import { Magnetic } from "@/components/bits/Magnetic";
 import { StarBorder } from "@/components/bits/StarBorder";
 import { copy } from "@/lib/copy";
-import { randomSessionCode, SessionCode } from "@/lib/motion/protocol";
+import { createSession } from "@/lib/motion/MotionClient";
+import { SessionCode } from "@/lib/motion/protocol";
 import { rememberSession, useLastSession } from "@/lib/sessionMemory";
 
 const CODE_LENGTH = 6;
@@ -22,9 +23,12 @@ export function JoinForm() {
   const valid = code === "DEMO42" || SessionCode.safeParse(code).success;
 
   const createHost = () => {
-    const fresh = randomSessionCode();
-    rememberSession(fresh);
-    router.push(`/s/${fresh}`);
+    createSession()
+      .then((fresh) => {
+        rememberSession(fresh);
+        router.push(`/s/${fresh}`);
+      })
+      .catch(() => {});
   };
 
   const enterAsHost = () => {

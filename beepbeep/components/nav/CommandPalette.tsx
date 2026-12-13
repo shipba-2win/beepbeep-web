@@ -15,7 +15,8 @@ import {
   PlusIcon,
 } from "@/components/bits/Icons";
 import { Mark } from "@/components/ui/Mark";
-import { randomSessionCode, SessionCode } from "@/lib/motion/protocol";
+import { createSession } from "@/lib/motion/MotionClient";
+import { SessionCode } from "@/lib/motion/protocol";
 import { rememberSession, useLastSession } from "@/lib/sessionMemory";
 
 const sanitize = (v: string) => v.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, "").slice(0, 6);
@@ -57,10 +58,13 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   };
 
   const createFreshSession = () => {
-    const fresh = randomSessionCode();
-    rememberSession(fresh);
-    onClose();
-    router.push(`/s/${fresh}`);
+    createSession()
+      .then((fresh) => {
+        rememberSession(fresh);
+        onClose();
+        router.push(`/s/${fresh}`);
+      })
+      .catch(() => {});
   };
 
   const items = [

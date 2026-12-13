@@ -55,7 +55,7 @@ export function useMotionSession(opts: MotionSessionOptions): MotionSession {
   const [connection, setConnection] = useState<ConnectionState>("connecting");
   const [members, setMembers] = useState<Member[]>([]);
   const [dinoStates, setDinoStates] = useState<Record<PeerId, DinoStatePayload>>({});
-  const [selfId] = useState(stablePeerId);
+  const [selfId, setSelfId] = useState(stablePeerId);
   const samples = useRef(new Map<PeerId, LiveSample>());
   const pairDistances = useRef(new Map<string, RoomDistancePayload>());
   const dinoEventListeners = useRef(new Set<(peerId: PeerId, event: DinoEventPayload) => void>());
@@ -86,11 +86,12 @@ export function useMotionSession(opts: MotionSessionOptions): MotionSession {
 
   useEffect(() => {
     if (!enabled) return;
-    const client = new MotionClient(code, joinRef.current, selfId);
+    const client = new MotionClient(code, joinRef.current);
     clientRef.current = client;
     const offs = [
       client.on("connection", setConnection),
       client.on("members", setMembers),
+      client.on("self", (id) => setSelfId(id)),
       client.on("motion", record),
       client.on("dinoState", recordDinoState),
       client.on("dinoEvent", dispatchDinoEvent),
@@ -102,7 +103,7 @@ export function useMotionSession(opts: MotionSessionOptions): MotionSession {
       client.stop();
       clientRef.current = null;
     };
-  }, [code, enabled, selfId, record, recordDinoState, dispatchDinoEvent, recordRoomDistance]);
+  }, [code, enabled, record, recordDinoState, dispatchDinoEvent, recordRoomDistance]);
 
   const sendMotion = useCallback((sample: MotionSample) => clientRef.current?.sendMotion(sample), []);
   const sendDinoState = useCallback((state: DinoStatePayload) => clientRef.current?.sendDinoState(state), []);
