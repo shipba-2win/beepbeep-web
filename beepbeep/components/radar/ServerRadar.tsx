@@ -64,7 +64,7 @@ export function useServerRadar(enabled: boolean, initialCode: string) {
   const [roomChirp, setRoomChirp] = useState<Chirp | null>(null);
   const [roundSec, setRoundSec] = useState<number | null>(null);
   const [beepsPerRound, setBeepsPerRound] = useState(0);
-  const [repeats, setRepeats] = useState(3);
+  const [repeats, setRepeats] = useState(1);
   const [excluded, setExcluded] = useState<string[]>([]);
   const [measuring, setMeasuring] = useState(false);
   const link = useRef<{ send: (msg: object) => void } | null>(null);
