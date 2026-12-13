@@ -1,0 +1,132 @@
+import { z } from "zod";
+
+/**
+ * Wire messages for Motion (device orientation + movement) streaming.
+ *
+ * TEMPORARY: @beepbeep/protocol has no Motion message yet. These schemas follow its style
+ * (zod, `type` discriminator, glossary names) so they can move there as-is; see
+ * docs/proposals/peer-motion.md. Until then the dev relay in server.mjs speaks them on `/motion`.
+ */
+
+export const MOTION_PATH = "/motion";
+
+/** Same alphabet as @beepbeep/protocol's SessionCode. */
+export const SESSION_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export const SessionCode = z.string().regex(/^[A-HJ-NP-Z2-9]{6}$/);
+export type SessionCode = z.infer<typeof SessionCode>;
+
+export const PeerId = z.string().min(1).max(64);
+export type PeerId = z.infer<typeof PeerId>;
+
+/** Static facts about a device, sent once when joining. */
+export const DeviceInfo = z.object({
+  /** Best-effort model/platform label, e.g. "iPhone" or "Android 14 · Pixel 8". */
+  label: z.string().max(80),
+  userAgent: z.string().max(400),
+  screen: z.object({ w: z.number(), h: z.number(), dpr: z.number() }),
+  /** Whether the browser fires deviceorientation with real values. */
+  hasOrientation: z.boolean(),
+  /** 0..1, when the Battery API is available (Android Chrome). */
+  battery: z.number().min(0).max(1).nullable(),
+});
+export type DeviceInfo = z.infer<typeof DeviceInfo>;
+
+/**
+ * One orientation sample, as the W3C DeviceOrientationEvent gives it (degrees):
+ * alpha = rotation around Z (0..360), beta = front/back tilt (-180..180),
+ * gamma = left/right tilt (-90..90). `screenAngle` is screen.orientation.angle.
+ */
+export const Orientation = z.object({
+  alpha: z.number(),
+  beta: z.number(),
+  gamma: z.number(),
+  screenAngle: z.number(),
+});
+export type Orientation = z.infer<typeof Orientation>;
+
+/** One Motion sample from a Peer. */
+export const MotionSample = z.object({
+  orientation: Orientation,
+  /** Acceleration magnitude without gravity, m/s², when available. */
+  accel: z.number().min(0).nullable(),
+  /** Rotation rate magnitude, deg/s, when available. */
+  rotationRate: z.number().min(0).nullable(),
+  /** Sender clock, ms since epoch. */
+  t: z.number(),
+});
+export type MotionSample = z.infer<typeof MotionSample>;
+
+export const MemberRole = z.enum(["peer", "observer"]);
+export type MemberRole = z.infer<typeof MemberRole>;
+
+export const MemberStatus = z.enum(["connected", "disconnected"]);
+export type MemberStatus = z.infer<typeof MemberStatus>;
+
+export const Member = z.object({
+  id: PeerId,
+  name: z.string().min(1).max(40),
+  role: MemberRole,
+  status: MemberStatus,
+  device: DeviceInfo.nullable(),
+});
+export type Member = z.infer<typeof Member>;
+
+// --- client -> server --------------------------------------------------------
+
+export const MotionJoinMessage = z.object({
+  type: z.literal("motion.join"),
+  code: SessionCode,
+  /** Stable per tab (sessionStorage) so a reconnect or reload keeps the same seat. */
+  peerId: PeerId,
+  name: z.string().min(1).max(40),
+  role: MemberRole,
+  device: DeviceInfo.nullable(),
+});
+
+export const PeerMotionClientMessage = z.object({
+  type: z.literal("peer.motion"),
+  sample: MotionSample,
+});
+
+export const MotionClientMessage = z.discriminatedUnion("type", [
+  MotionJoinMessage,
+  PeerMotionClientMessage,
+]);
+export type MotionClientMessage = z.infer<typeof MotionClientMessage>;
+
+// --- server -> client --------------------------------------------------------
+
+export const MotionMembersMessage = z.object({
+  type: z.literal("motion.members"),
+  code: SessionCode,
+  members: z.array(Member),
+});
+
+export const PeerMotionServerMessage = z.object({
+  type: z.literal("peer.motion"),
+  peerId: PeerId,
+  sample: MotionSample,
+});
+
+export const MotionServerMessage = z.discriminatedUnion("type", [
+  MotionMembersMessage,
+  PeerMotionServerMessage,
+]);
+export type MotionServerMessage = z.infer<typeof MotionServerMessage>;
+
+export function parseMotionServerMessage(raw: string): MotionServerMessage | null {
+  try {
+    const parsed = MotionServerMessage.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function randomSessionCode(): SessionCode {
+  let code = "";
+  for (let i = 0; i < 6; i++) {
+    code += SESSION_CODE_ALPHABET[Math.floor(Math.random() * SESSION_CODE_ALPHABET.length)];
+  }
+  return code;
+}

@@ -1,36 +1,50 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# BeepBeep web
 
-## Getting Started
+Monitor en vivo de los celulares de una **Session**: estado de conexión, info del dispositivo y su orientación en 3D (giroscopio).
 
-First, run the development server:
+## Correr
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```sh
+npm install
+npm run dev        # Next + relay WebSocket /motion en http://localhost:3000
+npm test           # vitest: solver + matemática de orientación
+npm run typecheck
+npm run lint
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Ruta | Qué es |
+| --- | --- |
+| `/` | Inicio |
+| `/monitor` | Crea una sesión (código de 6 letras) y muestra los celulares en 3D + panel de estado. QR para unirse. |
+| `/monitor?code=K7PX2M` | Monitor de una sesión existente (se pueden abrir varios). |
+| `/monitor?mock=4` | Monitor con 4 celulares simulados, sin server ni celulares. |
+| `/phone?code=K7PX2M` | Lo abre el celular: pide permiso al giroscopio y transmite a 20 Hz. |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Probar con celulares reales
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Los sensores (`deviceorientation`) **solo funcionan con HTTPS**. `http://192.168.x.x` no alcanza. Lo más rápido es un túnel:
 
-## Learn More
+```sh
+npm run dev
+# en otra terminal (sin cuenta):
+npx cloudflared tunnel --url http://localhost:3000
+```
 
-To learn more about Next.js, take a look at the following resources:
+Abrí `https://<algo>.trycloudflare.com/monitor` en la laptop y escaneá el QR con cada celular. La página y el WebSocket van por el mismo puerto, así que alcanza con un solo túnel. `next.config.ts` ya permite `*.trycloudflare.com` y ngrok.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **iPhone**: al tocar "Empezar" pide permiso de movimiento. Hay que aceptarlo, si no no llegan datos.
+- La pantalla tiene que quedar prendida (se pide Wake Lock); si el celular se bloquea, el monitor lo marca "Sin datos".
+- "Ignorar brújula" pone el yaw (alpha) en 0: sirve porque cada celular tiene su propio norte.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Cómo está armado
 
-## Deploy on Vercel
+- `lib/motion/protocol.ts`: mensajes de Motion (zod). **Temporal**: el protocolo del SDK todavía no tiene orientación. Ver `../docs/proposals/peer-motion.md`.
+- `server.mjs`: server de dev = Next + relay en memoria en `/motion` (sesiones por código, el asiento se guarda 60 s al desconectarse, heartbeat cada 15 s).
+- `lib/motion/useMotionSession.ts`: hook con reconexión con backoff (`connecting` / `connected` / `reconnecting` / `closed`, los mismos nombres que `ConnectionState` del SDK) y modo `mock`.
+- `lib/motion/orientation.ts`: alpha/beta/gamma → cuaternión y pose ("Boca arriba", "De pie", …). Con tests.
+- `components/motion/PhoneScene.tsx`: escena three.js / react-three-fiber; cada celular interpola (slerp) entre muestras y "tiembla" cuando hay aceleración.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Pendiente / integración con el SDK
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Cuando el SDK agregue `peer.motion`, cambiar `useMotionSession` para usar la `BeepBeepSession` del SDK (mismo `peerId` que en las Rounds) y borrar el relay de `server.mjs`.
+2. Usar `round.result.distances` para ubicar los celulares en la escena (hoy están en círculo).
