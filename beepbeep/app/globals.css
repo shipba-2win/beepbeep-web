@@ -114,6 +114,14 @@ body {
   }
 }
 
+.identity-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: none;
+}
+
 /* Labels drawn inside the 3D scene. */
 .scene-tag {
   display: flex;

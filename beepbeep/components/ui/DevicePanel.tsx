@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { Euler, Quaternion } from "three";
 import { copy } from "@/lib/copy";
+import { identityColor } from "@/lib/identity";
 import { useMap } from "@/lib/store";
 import type { DeviceSnapshot } from "@/lib/types";
 import { StateBadge } from "./StateBadge";
@@ -62,10 +63,13 @@ export function DevicePanel() {
                   d.id === selectedId ? "bg-ink-2" : ""
                 }`}
               >
-                <span className="truncate">{d.label}</span>
+                <span className="flex min-w-0 items-center gap-3">
+                  <span className="identity-dot" style={{ background: identityColor(d, devices) }} aria-hidden />
+                  <span className="truncate">{d.label}</span>
+                </span>
                 <span className="flex items-center gap-3">
                   {unplaced.includes(d.id) && <span className="text-[12px] text-text-faint">{copy.unplaced}</span>}
-                  <StateBadge state={d.state} />
+                  {d.state !== "ready" && <StateBadge state={d.state} />}
                 </span>
               </button>
               {d.id === selectedId && <Detail device={d} />}

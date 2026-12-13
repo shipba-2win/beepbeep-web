@@ -8,6 +8,7 @@ import { Group, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from "three";
 import { copy } from "@/lib/copy";
 import { MODELS } from "@/lib/devices";
 import { useMap } from "@/lib/store";
+import { identityColor } from "@/lib/identity";
 import { colors, stateColor } from "@/lib/theme";
 import type { DeviceSnapshot } from "@/lib/types";
 import { DeviceBody } from "../models/DeviceBody";
@@ -15,8 +16,6 @@ import { DeviceBody } from "../models/DeviceBody";
 const corner = new Vector3();
 /** Above this acceleration (m/s², gravity removed) the phone is being shaken. */
 const SHAKE_ACCEL = 3;
-/** Fallback screen colours when the source doesn't assign one (e.g. the simulator). No violet. */
-const SCREEN_COLORS = ["#60a5fa", "#f472b6", "#34d399", "#fbbf24", "#22d3ee", "#f87171"];
 
 interface Props {
   device: DeviceSnapshot;
@@ -34,6 +33,7 @@ export function DeviceModel({ device, parked }: Props) {
   const body = useRef<Group>(null);
   const ring = useRef<Mesh>(null);
   const floor = useRef<Group>(null);
+  const devices = useMap((s) => s.snapshot.devices);
   const selected = useMap((s) => s.selectedId === device.id);
   const stale = useMap((s) => s.stale.has(device.id));
   const select = useMap((s) => s.select);
@@ -45,12 +45,11 @@ export function DeviceModel({ device, parked }: Props) {
 
   const placed = !parked;
   const dim = !placed || stale || device.state !== "ready";
-  // A phone keeps its own colour in every view; the laptop and unnamed devices follow their state.
-  const screenColor = device.isHost
-    ? stateColor[device.state]
-    : (device.color ?? SCREEN_COLORS[hash(device.id) % SCREEN_COLORS.length]);
-  const ringColor = device.isHost ? colors.lineStrong : screenColor;
-  const ringRadius = Math.max(w, h) * 0.75;
+  // Each device keeps one colour everywhere; the laptop's screen follows its connection state.
+  const color = identityColor(device, devices);
+  const screenColor = device.isHost ? stateColor[device.state] : color;
+  const ringColor = color;
+  const ringRadius = Math.max(w, h) * (device.isHost ? 0.62 : 0.75);
 
   useFrame((_, dt) => {
     const g = group.current;
@@ -78,7 +77,7 @@ export function DeviceModel({ device, parked }: Props) {
     body.current?.position.set((Math.random() - 0.5) * j, 0, (Math.random() - 0.5) * j);
     if (ring.current) {
       const m = ring.current.material as MeshBasicMaterial;
-      m.opacity = shaking ? 0.9 : dim ? 0.12 : 0.35;
+      m.opacity = shaking ? 0.9 : selected ? 0.75 : dim ? 0.1 : 0.28;
       ring.current.scale.setScalar(shaking ? 1.12 : 1);
     }
     // Rings stay on the floor under the device, whatever its tilt and lift.
@@ -95,7 +94,7 @@ export function DeviceModel({ device, parked }: Props) {
       <group ref={floor}>
         {/* Floor ring in the device's colour; brightens and grows on shake. */}
         <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1} onClick={onClick}>
-          <ringGeometry args={[ringRadius * 0.92, ringRadius, 64]} />
+          <ringGeometry args={[ringRadius * 0.955, ringRadius, 64]} />
           <meshBasicMaterial color={ringColor} transparent opacity={0.35} toneMapped={false} depthWrite={false} />
         </mesh>
         {selected && <SelectionRing radius={ringRadius * 1.1} />}
@@ -111,18 +110,34 @@ export function DeviceModel({ device, parked }: Props) {
         </group>
       </group>
       <Html position={[0, MODELS[device.kind].tagLift, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: "none" }}>
-        <DeviceTag device={device} selected={selected} parked={!placed} />
+        <DeviceTag device={device} color={color} selected={selected} parked={!placed} />
       </Html>
     </group>
   );
 }
 
-function DeviceTag({ device, selected, parked }: { device: DeviceSnapshot; selected: boolean; parked: boolean }) {
+/** Just the name in the device's colour. A state shows only when something is off. */
+function DeviceTag({
+  device,
+  color,
+  selected,
+  parked,
+}: {
+  device: DeviceSnapshot;
+  color: string;
+  selected: boolean;
+  parked: boolean;
+}) {
+  const note = parked ? copy.unplaced : device.state === "ready" ? null : copy.state[device.state];
   return (
     <div className={`scene-tag${selected ? " is-selected" : ""}`} data-state={device.state}>
-      <span className="state-dot" data-state={device.state} aria-hidden />
+      {note ? (
+        <span className="state-dot" data-state={device.state} aria-hidden />
+      ) : (
+        <span className="identity-dot" style={{ background: color }} aria-hidden />
+      )}
       <span className="scene-tag-name">{device.label}</span>
-      <span className="scene-tag-state">{parked ? copy.unplaced : copy.state[device.state]}</span>
+      {note && <span className="scene-tag-state">{note}</span>}
     </div>
   );
 }
@@ -135,10 +150,4 @@ function SelectionRing({ radius }: { radius: number }) {
       <meshBasicMaterial color={colors.signal} transparent opacity={0.8} toneMapped={false} depthWrite={false} />
     </mesh>
   );
-}
-
-function hash(s: string) {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-  return Math.abs(h);
 }

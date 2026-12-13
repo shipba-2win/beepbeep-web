@@ -68,7 +68,7 @@ function SceneContents({ source, reduced }: { source: Pick<RangingSource, "subsc
   useEffect(() => {
     const c = controls.current;
     if (!c) return;
-    const dist = Math.max(bounds.r * 1.9, 1.2);
+    const dist = Math.max(bounds.r * 1.6, 0.95);
     const smooth = !reduced;
     if (topView) c.setLookAt(bounds.cx, dist * 1.5, bounds.cz + 0.001, bounds.cx, 0, bounds.cz, smooth);
     else c.setLookAt(bounds.cx + dist * 0.3, dist * 1.05, bounds.cz + dist * 0.75, bounds.cx, 0, bounds.cz, smooth);
