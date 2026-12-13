@@ -1,0 +1,267 @@
+@import "tailwindcss";
+
+/* Tokens mirror DESIGN.md and lib/theme.ts. Change them together. */
+:root {
+  --ink-0: #080a0d;
+  --ink-1: #0d1015;
+  --ink-2: #141921;
+  --line: #1f2631;
+  --line-strong: #2c3544;
+  --text: #e8edf3;
+  --text-dim: #97a3b3;
+  --text-faint: #677386;
+  --signal: #c6f135;
+  --connecting: #f2b84b;
+  --lost: #ff6b5e;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-ink-0: var(--ink-0);
+  --color-ink-1: var(--ink-1);
+  --color-ink-2: var(--ink-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-text: var(--text);
+  --color-text-dim: var(--text-dim);
+  --color-text-faint: var(--text-faint);
+  --color-signal: var(--signal);
+  --color-connecting: var(--connecting);
+  --color-lost: var(--lost);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--ink-0);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow: hidden;
+  scroll-behavior: smooth;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--signal) 35%, transparent);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* State dot: shape carries the state, colour reinforces it. */
+.state-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: none;
+  position: relative;
+  background: var(--signal);
+}
+.state-dot[data-state="connecting"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--connecting);
+}
+.state-dot[data-state="reconnecting"] {
+  background: var(--connecting);
+}
+.state-dot[data-state="reconnecting"]::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  border: 1.5px solid var(--connecting);
+  animation: pulse 1.2s var(--ease-out) infinite;
+}
+.state-dot[data-state="lost"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--lost);
+}
+.state-dot[data-state="lost"]::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 1.5px;
+  background: var(--lost);
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+@keyframes pulse {
+  from {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+/* React Bits inspired kinetic primitives */
+.blur-word {
+  opacity: 0;
+  filter: blur(10px);
+  transform: translateY(10px);
+  animation: blur-reveal 560ms var(--ease-out) forwards;
+}
+
+@keyframes blur-reveal {
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translateY(0);
+  }
+}
+
+.star-border-shell {
+  background: var(--line);
+}
+
+.star-border-beam {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 240deg,
+    rgba(198, 241, 53, 0.25) 290deg,
+    var(--signal) 335deg,
+    transparent 360deg
+  );
+  animation: star-spin 4.5s linear infinite;
+}
+
+@keyframes star-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sonar-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sonar-expand 2.6s var(--ease-out) infinite;
+}
+
+@keyframes sonar-expand {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.acoustic-bar {
+  transform-origin: bottom;
+  animation: acoustic-eq 1.15s ease-in-out infinite alternate;
+}
+
+@keyframes acoustic-eq {
+  0% {
+    transform: scaleY(0.28);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+.identity-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: none;
+}
+
+/* Labels drawn inside the 3D scene. */
+.scene-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--ink-0);
+  font-size: 12px;
+  white-space: nowrap;
+  /* Lift above the device in screen space so a top-down view never hides the model under its tag. */
+  transform: translateY(-34px);
+  transition: border-color 200ms var(--ease-out);
+}
+.scene-tag.is-selected {
+  border-color: var(--signal);
+}
+.scene-tag-name {
+  color: var(--text);
+}
+.scene-tag-state {
+  color: var(--text-dim);
+}
+
+.ruler-label {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--ink-0);
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  white-space: nowrap;
+  transition: color 200ms var(--ease-out);
+}
+.range-label {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.ruler-label.is-related {
+  color: var(--signal);
+}
+.ruler-label.is-missing {
+  color: var(--lost);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .state-dot[data-state="reconnecting"]::after,
+  .star-border-beam,
+  .sonar-ring,
+  .acoustic-bar {
+    animation: none;
+  }
+  .blur-word {
+    animation: none;
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+  .state-dot[data-state="reconnecting"]::after {
+    opacity: 0.6;
+    transform: scale(1.1);
+  }
+  * {
+    transition-duration: 1ms !important;
+  }
+}
