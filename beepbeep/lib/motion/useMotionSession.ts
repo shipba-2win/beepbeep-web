@@ -1,20 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  type DeviceInfo,
-  type Member,
-  type MemberRole,
-  MOTION_PATH,
-  type MotionClientMessage,
-  type MotionSample,
-  type PeerId,
-  parseMotionServerMessage,
-  type SessionCode,
-} from "./protocol";
+import { type ConnectionState, MotionClient, stablePeerId } from "./MotionClient";
+import type { DeviceInfo, Member, MemberRole, MotionSample, PeerId, SessionCode } from "./protocol";
 
-/** Same names as @beepbeep/sdk's ConnectionState. */
-export type ConnectionState = "connecting" | "connected" | "reconnecting" | "closed";
+export type { ConnectionState } from "./MotionClient";
 
 export type LiveSample = {
   sample: MotionSample;
@@ -47,21 +37,18 @@ export type MotionSession = {
   sendMotion: (sample: MotionSample) => void;
 };
 
-const PEER_ID_KEY = "beepbeep.peerId";
-
-function stablePeerId(): PeerId {
-  if (typeof window === "undefined") return "p_ssr";
-  let id = sessionStorage.getItem(PEER_ID_KEY);
-  if (!id) {
-    id = `p_${Math.random().toString(36).slice(2, 10)}`;
-    sessionStorage.setItem(PEER_ID_KEY, id);
+/** Updates the per-Peer sample map, counting samples per one-second window for the rate readout. */
+export function recordSample(map: Map<PeerId, LiveSample>, peerId: PeerId, sample: MotionSample) {
+  const now = performance.now();
+  // Count per window: averaging 1/dt overestimates when network delivery is bursty.
+  let { hz, windowStart, windowCount } = map.get(peerId) ?? { hz: 0, windowStart: now, windowCount: 0 };
+  windowCount++;
+  if (now - windowStart >= 1000) {
+    hz = (windowCount * 1000) / (now - windowStart);
+    windowStart = now;
+    windowCount = 0;
   }
-  return id;
-}
-
-function motionUrl(): string {
-  const { protocol, host } = window.location;
-  return `${protocol === "https:" ? "wss:" : "ws:"}//${host}${MOTION_PATH}`;
+  map.set(peerId, { sample, receivedAt: now, hz, windowStart, windowCount });
 }
 
 export function useMotionSession(opts: MotionSessionOptions): MotionSession {
@@ -70,80 +57,30 @@ export function useMotionSession(opts: MotionSessionOptions): MotionSession {
   const [members, setMembers] = useState<Member[]>([]);
   const [selfId] = useState(stablePeerId);
   const samples = useRef(new Map<PeerId, LiveSample>());
-  const wsRef = useRef<WebSocket | null>(null);
+  const clientRef = useRef<MotionClient | null>(null);
   // Keep the latest join payload without reconnecting when e.g. battery changes.
   const joinRef = useRef({ name, role, device });
   useEffect(() => {
     joinRef.current = { name, role, device };
+    clientRef.current?.updateJoin(joinRef.current);
   }, [name, role, device]);
 
   const record = useCallback((peerId: PeerId, sample: MotionSample) => {
-    const now = performance.now();
-    const prev = samples.current.get(peerId);
-    // Count samples per window: averaging 1/dt overestimates when network delivery is bursty.
-    let { hz, windowStart, windowCount } = prev ?? { hz: 0, windowStart: now, windowCount: 0 };
-    windowCount++;
-    if (now - windowStart >= 1000) {
-      hz = (windowCount * 1000) / (now - windowStart);
-      windowStart = now;
-      windowCount = 0;
-    }
-    samples.current.set(peerId, { sample, receivedAt: now, hz, windowStart, windowCount });
+    recordSample(samples.current, peerId, sample);
   }, []);
 
-  // Real relay connection with exponential-backoff reconnect.
   useEffect(() => {
     if (!enabled || mock) return;
-    let stopped = false;
-    let attempt = 0;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
-
-    const connect = () => {
-      setConnection(attempt === 0 ? "connecting" : "reconnecting");
-      const ws = new WebSocket(motionUrl());
-      wsRef.current = ws;
-      ws.onopen = () => {
-        attempt = 0;
-        setConnection("connected");
-        const join: MotionClientMessage = {
-          type: "motion.join",
-          code,
-          peerId: selfId,
-          ...joinRef.current,
-        };
-        ws.send(JSON.stringify(join));
-      };
-      ws.onmessage = (ev) => {
-        const msg = parseMotionServerMessage(String(ev.data));
-        if (!msg) return;
-        if (msg.type === "motion.members") setMembers(msg.members);
-        else record(msg.peerId, msg.sample);
-      };
-      ws.onclose = () => {
-        if (wsRef.current === ws) wsRef.current = null;
-        if (stopped) return;
-        attempt++;
-        setConnection("reconnecting");
-        retryTimer = setTimeout(connect, Math.min(8000, 300 * 2 ** attempt));
-      };
-    };
-    connect();
-
+    const client = new MotionClient(code, joinRef.current, selfId);
+    clientRef.current = client;
+    const offs = [client.on("connection", setConnection), client.on("members", setMembers), client.on("motion", record)];
+    client.start();
     return () => {
-      stopped = true;
-      clearTimeout(retryTimer);
-      wsRef.current?.close();
-      wsRef.current = null;
-      setConnection("closed");
+      offs.forEach((off) => off());
+      client.stop();
+      clientRef.current = null;
     };
   }, [code, enabled, mock, selfId, record]);
-
-  // Re-announce when the device info or name changes, without reconnecting.
-  useEffect(() => {
-    const ws = wsRef.current;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({ type: "motion.join", code, peerId: selfId, name, role, device }));
-  }, [code, selfId, name, role, device]);
 
   // Fake phones for building the monitor without devices.
   const fakes = useMemo(() => makeFakeMembers(mock), [mock]);
@@ -157,12 +94,7 @@ export function useMotionSession(opts: MotionSessionOptions): MotionSession {
     return () => clearInterval(timer);
   }, [enabled, mock, fakes, record]);
 
-  const sendMotion = useCallback((sample: MotionSample) => {
-    const ws = wsRef.current;
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: "peer.motion", sample } satisfies MotionClientMessage));
-    }
-  }, []);
+  const sendMotion = useCallback((sample: MotionSample) => clientRef.current?.sendMotion(sample), []);
 
   if (mock) {
     const self: Member = { id: selfId, name, role, status: "connected", device };

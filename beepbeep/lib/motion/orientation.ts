@@ -17,6 +17,16 @@ const DEG = Math.PI / 180;
  * Screen rotation (portrait/landscape) is deliberately ignored: it doesn't move the device.
  */
 export function orientationToQuat(alpha: number, beta: number, gamma: number): Quat {
+  // Rest pose of DeviceOrientation is the phone flat on a table: rotate -90° about X.
+  const h = Math.SQRT1_2;
+  return multiply(flatOrientationToQuat(alpha, beta, gamma), { x: -h, y: 0, z: 0, w: h });
+}
+
+/**
+ * Same rotation for a model built lying flat (the DeviceOrientation rest pose):
+ * screen facing +Y, top edge toward -Z (north), right edge +X. Used by the map's DeviceModel.
+ */
+export function flatOrientationToQuat(alpha: number, beta: number, gamma: number): Quat {
   const x = beta * DEG;
   const y = alpha * DEG;
   const z = -gamma * DEG;
@@ -27,15 +37,12 @@ export function orientationToQuat(alpha: number, beta: number, gamma: number): Q
   const s2 = Math.sin(y / 2);
   const s3 = Math.sin(z / 2);
   // Euler YXZ -> quaternion
-  const e: Quat = {
+  return {
     x: s1 * c2 * c3 + c1 * s2 * s3,
     y: c1 * s2 * c3 - s1 * c2 * s3,
     z: c1 * c2 * s3 - s1 * s2 * c3,
     w: c1 * c2 * c3 + s1 * s2 * s3,
   };
-  // Rest pose of DeviceOrientation is the phone flat on a table: rotate -90° about X.
-  const h = Math.SQRT1_2;
-  return multiply(e, { x: -h, y: 0, z: 0, w: h });
 }
 
 export function multiply(a: Quat, b: Quat): Quat {

@@ -9,8 +9,9 @@ const getSimulator = () => (instance ??= new Simulator());
 const noSubscribe = () => () => {};
 
 /** Starts the simulator for the lifetime of the component and feeds the map store. Client only. */
-export function useSimulator() {
-  const sim = useSyncExternalStore(noSubscribe, getSimulator, () => null);
+export function useSimulator(enabled = true) {
+  const instance = useSyncExternalStore(noSubscribe, getSimulator, () => null);
+  const sim = enabled ? instance : null;
 
   useEffect(() => {
     if (!sim) return;

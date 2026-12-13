@@ -42,6 +42,9 @@ export function JoinForm() {
       <p className="text-[12px] text-text-dim">
         Para ver el mapa con datos simulados, entrá a <Link className="underline underline-offset-2" href="/s/DEMO42">/s/DEMO42</Link>.
       </p>
+      <p className="text-[12px] text-text-dim">
+        ¿Estás en un celular? <Link className="underline underline-offset-2" href={valid ? `/phone?code=${code}` : "/phone"}>Unite como celular</Link> para mandar el giroscopio.
+      </p>
     </form>
   );
 }

@@ -22,6 +22,10 @@ export interface DeviceSnapshot {
   orientation: Quat;
   /** Laptop running the session, as opposed to a phone. */
   isHost: boolean;
+  /** Acceleration magnitude without gravity, m/s², from the device's motion sensor. Drives the shake. */
+  accel?: number | null;
+  /** Colour of the lit screen, so the same phone keeps its colour in every view. */
+  color?: string;
 }
 
 /** One pair distance. `cm: null` means the pair was not detected this round. */
