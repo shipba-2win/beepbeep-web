@@ -12,7 +12,7 @@ import { rememberSession, useLastSession } from "@/lib/sessionMemory";
 import { useMap } from "@/lib/store";
 import { useRelaySource } from "@/lib/useRelaySource";
 import { useSimulator } from "@/lib/useSimulator";
-import { ServerRadar } from "./ServerRadar";
+import { ServerPanel, useServerRadar } from "./ServerRadar";
 import { LiquidGlassCanvas, type LiquidGlassFrameState } from "./LiquidGlassCanvas";
 import {
   clampToViewportRect,
@@ -131,6 +131,9 @@ export function LiquidRadarView({
   // Only open a RelaySource/Simulator when NOT sharing PhoneView's active WebSocket session!
   const needsOwnSource = sourceMode === "session" && !externalSession;
   // "server" mode is rendered by ServerRadar, which owns its connections.
+  const server = useServerRadar(sourceMode === "server", isValidLive && !isDemoSession ? resolvedCode : "");
+  const serverRef = useRef(server);
+  serverRef.current = server;
   const sim = useSimulator(needsOwnSource && isDemoSession);
   const relay = useRelaySource(needsOwnSource && !isDemoSession && isValidLive ? resolvedCode : null);
   const activeSource = sim ?? relay;
@@ -294,6 +297,25 @@ export function LiquidRadarView({
         inputs.push({ id: "self", label: "Vos", x: sw.x, z: sw.z, color: "#c6f135", isSelf: true, state: "ready" });
         for (const p of sandboxPeersRef.current) {
           inputs.push({ id: p.id, label: p.label, x: p.x, z: p.z, color: p.color, state: "ready" });
+        }
+      } else if (sourceMode === "server") {
+        // Real data from beepbeep-server: the first device is the center, the rest sit at their aligned cm positions.
+        const nodes = serverRef.current.getNodes();
+        if (nodes.length > 0) {
+          selfOrigin = { x: nodes[0].x, z: nodes[0].y };
+          nodes.forEach((n, i) => {
+            inputs.push({
+              id: n.id,
+              label: n.name,
+              x: n.x,
+              z: n.y,
+              color: serverRef.current.colorFor(n.id),
+              isSelf: i === 0,
+              state: n.status === "ready" ? "ready" : "reconnecting",
+            });
+          });
+        } else {
+          inputs.push({ id: "self", label: "Vos", x: 0, z: 0, color: "#c6f135", isSelf: true, state: "connecting" });
         }
       } else if (externalSessionRef.current) {
         // Embedded inside PhoneView: reuse the phone's single WebSocket session directly!
@@ -608,10 +630,10 @@ export function LiquidRadarView({
       onPointerCancel={onPointerUp}
       className="relative h-full w-full touch-none select-none overflow-hidden bg-black"
     >
-      {sourceMode === "server" && <ServerRadar initialCode={isValidLive && !isDemoSession ? resolvedCode : ""} />}
-
       {/* 60-120 FPS WebGL Liquid Glass Metaball Shader Canvas */}
       <LiquidGlassCanvas stateRef={shaderStateRef} className="absolute inset-0" />
+
+      {sourceMode === "server" && !embedded && <ServerPanel s={server} />}
 
       {/* Top minimal glass HUD bar */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-wrap items-center justify-between gap-2 p-3 sm:p-4">
