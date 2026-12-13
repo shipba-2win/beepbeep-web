@@ -58,7 +58,7 @@ export function useServerRadar(enabled: boolean, initialCode: string) {
   const [problem, setProblem] = useState<string | null>(null);
   // Settings of the controller
   const [running, setRunning] = useState(false);
-  const [intervalMs, setIntervalMs] = useState(4000);
+  const [intervalMs, setIntervalMs] = useState(1000);
   const [preset, setPreset] = useState<Preset>("default");
   const [custom, setCustom] = useState<Chirp>({ f0Hz: 3000, f1Hz: 8000, durationMs: 60, fadeMs: 5 });
   const [roomChirp, setRoomChirp] = useState<Chirp | null>(null);
@@ -372,7 +372,7 @@ export function ServerPanel({ s }: { s: ServerRadarState }) {
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-1">
               Every
-              <input type="number" min={500} step={250} value={s.intervalMs} onChange={(e) => s.setIntervalMs(Math.max(500, Number(e.target.value) || 4000))} className={`${input} w-16`} />
+              <input type="number" min={500} step={250} value={s.intervalMs} onChange={(e) => s.setIntervalMs(Math.max(500, Number(e.target.value) || 1000))} className={`${input} w-16`} />
               ms
             </label>
             <label className="flex items-center gap-1">
