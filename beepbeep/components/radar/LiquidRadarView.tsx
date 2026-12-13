@@ -112,9 +112,17 @@ export function LiquidRadarView({
   const isValidLive = SessionCode.safeParse(resolvedCode).success;
 
   // Source mode: "sandbox" (interactive drag & walk demo) or "session" (real WebSocket/simulator positions)
-  const [sourceMode, setSourceMode] = useState<"sandbox" | "session" | "server">(
-    params.get("mode") === "server" ? "server" : externalSession || (sessionCode && sessionCode !== "DEMO42") ? "session" : "sandbox",
-  );
+  // ?mode=server wins; a real code (prop or ?code=) opens straight into the live session;
+  // otherwise the sandbox, until the user picks a mode.
+  const liveFromRoute = SessionCode.safeParse(sessionCode ?? urlCode).success;
+  const [pickedMode, setSourceMode] = useState<"sandbox" | "session" | "server" | null>(null);
+  const sourceMode =
+    pickedMode ??
+    (params.get("mode") === "server"
+      ? "server"
+      : externalSession || liveFromRoute
+        ? "session"
+        : "sandbox");
   const [rangeIdx, setRangeIdx] = useState<number>(0);
   const [autoDrift, setAutoDrift] = useState<boolean>(true);
   const [compassFollow, setCompassFollow] = useState<boolean>(false);
@@ -535,6 +543,8 @@ export function LiquidRadarView({
   // Pointer interaction: drag any peer orb directly, or drag background to walk around the Minecraft map!
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (sourceMode !== "sandbox") return;
+    // Controls handle their own clicks: capturing the pointer here would swallow them.
+    if ((e.target as Element).closest("button, a, input, select, textarea")) return;
     const el = containerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -684,7 +694,7 @@ export function LiquidRadarView({
                   sourceMode === "session" ? "bg-white/20 text-white" : "text-white/60 hover:text-white"
                 }`}
               >
-                Sesión · {resolvedCode}
+                {isDemoSession ? "Simulador" : `Sesión · ${resolvedCode}`}
               </button>
             </div>
           )}
