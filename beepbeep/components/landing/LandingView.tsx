@@ -10,6 +10,7 @@ import {
   ArrowRightIcon,
   Cube3DIcon,
   DinoIcon,
+  FactoryIcon,
   HostRadarIcon,
   LiquidOrbsIcon,
   MonitorIcon,
@@ -87,13 +88,14 @@ export function LandingView() {
           </Link>
 
           <nav className="hidden items-center gap-6 text-[13px] text-text-dim md:flex" aria-label="Secciones">
-            <Link href="/dino" className="inline-flex items-center gap-1.5 font-semibold text-signal transition-opacity hover:opacity-85">
-              <DinoIcon size={15} />
-              Dino Tamagotchi
+            <Link href="/industrial" className="inline-flex items-center gap-1.5 font-semibold text-signal transition-opacity hover:opacity-85">
+              <FactoryIcon size={15} />
+              Planta Segura
             </Link>
-            <a href="#modos" className="transition-colors hover:text-text">
-              Modos
-            </a>
+            <Link href="/dino" className="inline-flex items-center gap-1.5 transition-colors hover:text-text">
+              <DinoIcon size={15} />
+              Dino
+            </Link>
             <Link href="/radar" className="inline-flex items-center gap-1.5 transition-colors hover:text-text">
               <LiquidOrbsIcon size={14} />
               Radar Líquido
@@ -197,6 +199,35 @@ export function LandingView() {
         </div>
 
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-12">
+          {/* Featured Spotlight Card: Industrial Safety 3D Demo */}
+          <SpotlightCard className="border-signal/60 bg-ink-1 lg:col-span-12">
+            <div className="flex flex-col justify-between gap-6 p-6 md:flex-row md:items-center">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-signal/60 bg-signal/15 text-signal">
+                    <FactoryIcon size={21} />
+                  </span>
+                  <span className="num rounded-full border border-signal/50 bg-signal/15 px-2.5 py-0.5 text-[11px] font-semibold text-signal">
+                    Nuevo · Seguridad Industrial 3D
+                  </span>
+                </div>
+                <h3 className="pt-1 text-[24px] font-semibold">Planta Segura · Proximidad acústica en fábricas</h3>
+                <p className="max-w-[70ch] text-[13px] leading-relaxed text-text-dim">
+                  La misma triangulación centimétrica de celulares en 3D llevada a una nave industrial: una celda robótica CNC monitorea en vivo a qué distancia está el celular de cada operador. Al entrar en zona de precaución baja a velocidad colaborativa (25%) y apaga el láser; al cruzar el límite crítico ejecuta parada segura (E-Stop, 0 RPM) y activa fail-safe si se pierde la señal.
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                <Link
+                  href="/industrial"
+                  className="inline-flex h-11 items-center gap-2 rounded-[8px] bg-signal px-5 text-[13px] font-semibold text-ink-0 transition-opacity hover:opacity-90"
+                >
+                  <FactoryIcon size={16} />
+                  Abrir Planta Segura
+                </Link>
+              </div>
+            </div>
+          </SpotlightCard>
+
           {/* Flagship Hackathon Demo Spotlight Card: Dino Tamagotchi */}
           <SpotlightCard className="border-signal/60 bg-ink-1 lg:col-span-12">
             <div className="flex flex-col justify-between gap-6 p-6 md:flex-row md:items-center">

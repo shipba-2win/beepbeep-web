@@ -7,6 +7,7 @@ import {
   CommandIcon,
   Cube3DIcon,
   DinoIcon,
+  FactoryIcon,
   HomeIcon,
   HostRadarIcon,
   LiquidOrbsIcon,
@@ -66,6 +67,14 @@ export function NavigationDock() {
       href: "/",
       active: pathname === "/",
       icon: HomeIcon,
+    },
+    {
+      id: "industrial",
+      label: "Planta Segura · Industrial",
+      shortLabel: "Planta",
+      href: activeCode === "DEMO42" ? "/industrial" : `/industrial?code=${activeCode}`,
+      active: pathname.startsWith("/industrial"),
+      icon: FactoryIcon,
     },
     {
       id: "dino",

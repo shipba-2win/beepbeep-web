@@ -6,6 +6,7 @@ import {
   ArrowRightIcon,
   Cube3DIcon,
   DinoIcon,
+  FactoryIcon,
   HomeIcon,
   HostRadarIcon,
   LiquidOrbsIcon,
@@ -63,6 +64,19 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   };
 
   const items = [
+    {
+      id: "industrial",
+      label: "Planta Segura · Demo Industrial 3D",
+      hint: "Celda robótica CNC que frena o baja velocidad al detectar el celular de un operador cerca",
+      badge: pathname === "/industrial" ? "Actual" : "Nuevo",
+      icon: FactoryIcon,
+      accent: true,
+      action: () =>
+        go(
+          effectiveCode === "DEMO42" ? "/industrial" : `/industrial?code=${effectiveCode}`,
+          effectiveCode,
+        ),
+    },
     {
       id: "dino",
       label: "Dino Tamagotchi · Demo Hackathon",

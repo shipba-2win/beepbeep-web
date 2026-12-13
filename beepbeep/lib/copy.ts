@@ -113,4 +113,44 @@ export const copy = {
     motion: "Movimiento automático",
     blockPair: "Perder distancia",
   },
+  industrial: {
+    title: "Planta Segura",
+    cellName: "Celda CNC-01",
+    subtitle: "Seguridad industrial por proximidad acústica",
+    dragHint: "Arrastrá cualquier celular sobre el piso 3D para acercarlo a la máquina.",
+    modes: {
+      normal: "Operación normal",
+      caution: "Modo colaborativo",
+      estop: "Parada segura · E-Stop",
+      failsafe: "Modo fail-safe",
+    },
+    zones: {
+      safe: "Segura",
+      caution: "Precaución",
+      critical: "Crítica",
+      lost: "Sin señal",
+    },
+    scenarios: {
+      patrol: "Patrulla",
+      normal: "Normal",
+      caution: "Precaución",
+      estop: "Parada E-Stop",
+      manual: "Manual",
+    },
+    metrics: {
+      speed: "Velocidad",
+      spindle: "Husillo",
+      tool: "Herramienta",
+      brake: "Freno",
+    },
+    toolState: {
+      active: "Activa",
+      standby: "Stand-by",
+      locked: "Bloqueada",
+    },
+    brakeState: {
+      free: "Libre",
+      engaged: "Activo",
+    },
+  },
 };

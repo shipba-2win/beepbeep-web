@@ -137,3 +137,41 @@ export function DinoIcon({ size = 18, className = "" }: IconProps) {
     </svg>
   );
 }
+
+export function FactoryIcon({ size = 18, className = "" }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M2.5 17V9L7.5 12V9L12.5 12V4.5H16.5V17H2.5Z" />
+      <path d="M6 17V14.5M10 17V14.5M14 17V14.5" />
+    </svg>
+  );
+}
+
+export function ShieldAlertIcon({ size = 16, className = "" }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M10 2.5L16.5 5.2V10C16.5 13.8 13.8 16.5 10 17.8C6.2 16.5 3.5 13.8 3.5 10V5.2L10 2.5Z" />
+      <path d="M10 7V10.8" />
+      <circle cx="10" cy="13.4" r="0.8" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function VolumeIcon({ size = 15, className = "" }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M3.5 8H6.8L11 4.5V15.5L6.8 12H3.5V8Z" />
+      <path d="M14 7.5A3.6 3.6 0 0 1 14 12.5" />
+      <path d="M16.2 5.4A6.5 6.5 0 0 1 16.2 14.6" opacity="0.6" />
+    </svg>
+  );
+}
+
+export function VolumeMutedIcon({ size = 15, className = "" }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M3.5 8H6.8L11 4.5V15.5L6.8 12H3.5V8Z" />
+      <path d="M14 8L17.5 12M17.5 8L14 12" />
+    </svg>
+  );
+}
