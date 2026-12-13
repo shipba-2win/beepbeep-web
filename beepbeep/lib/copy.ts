@@ -79,6 +79,7 @@ export const copy = {
     subtitle: "Este teléfono transmite su orientación y hace beeps para medir distancias con los demás.",
     noMic: "Sin micrófono: este celular se ve en el mapa pero no mide distancias. Permití el micrófono y volvé a entrar.",
     joinFailed: "No se pudo entrar a la sala",
+    serverUnreachable: "No responde el servidor de BeepBeep. ¿Está prendido y es la dirección correcta? Probó con:",
     connecting: "Entrando a la sala…",
     micTitle: "Este celular no está midiendo",
     micBody: "Falta el micrófono. Sin él se ve en el mapa pero no hace beeps.",

@@ -15,6 +15,7 @@ import { Mark } from "@/components/ui/Mark";
 import { copy } from "@/lib/copy";
 import type { BeepBeepSession } from "@beep-beep/sdk";
 import { peerClient, setDevice as setPeerDevice } from "@/lib/beepbeep/peerClient";
+import { serverUrl } from "@/lib/beepbeep/config";
 import { describeError } from "@/lib/beepbeep/types";
 import { usePeerSession } from "@/lib/beepbeep/usePeerSession";
 import { readBattery, readDeviceInfo, requestMotionPermission } from "@/lib/motion/device";
@@ -82,10 +83,14 @@ export default function PhoneView() {
     setPeerDevice(info);
     if (!(await audio)) setProblem(copy.phone.noMic);
     try {
-      setSession(await peerClient().join(code, { name: name.trim() }));
+      setSession(await joinRoom(code, name.trim()));
     } catch (e) {
       const err = e as { code?: string; message?: string };
-      setProblem(`${copy.phone.joinFailed}: ${describeError(err.code ?? err.message ?? "error")}`);
+      setProblem(
+        err.message === JOIN_TIMEOUT
+          ? `${copy.phone.serverUnreachable} ${serverUrl()}`
+          : `${copy.phone.joinFailed}: ${describeError(err.code ?? err.message ?? "error")}`,
+      );
     } finally {
       setJoining(false);
     }
@@ -102,7 +107,7 @@ export default function PhoneView() {
   const [subMode, setSubMode] = useState<"dino" | "radar" | "sensor">("dino");
   const trimmedName = name.trim();
   const rejoin = useCallback(async () => {
-    const next = await peerClient().join(code, { name: trimmedName });
+    const next = await joinRoom(code, trimmedName);
     setSession(next);
     setSeat((n) => n + 1);
   }, [code, trimmedName]);
@@ -241,6 +246,37 @@ export default function PhoneView() {
       setSubMode={setSubMode}
     />
   );
+}
+
+const JOIN_TIMEOUT = "join-timeout";
+const JOIN_TIMEOUT_MS = 12_000;
+
+/**
+ * Join the room, giving up after JOIN_TIMEOUT_MS: an unreachable server (wrong
+ * NEXT_PUBLIC_BEEPBEEP_WS_URL, tunnel down) would otherwise leave "Entrando a la sala…" forever.
+ * A join that lands after the timeout is left at once, so no ghost seat stays in the room.
+ */
+function joinRoom(code: string, name: string): Promise<BeepBeepSession> {
+  return new Promise((resolve, reject) => {
+    let late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      reject(new Error(JOIN_TIMEOUT));
+    }, JOIN_TIMEOUT_MS);
+    peerClient()
+      .join(code, { name })
+      .then(
+        (s) => {
+          clearTimeout(timer);
+          if (late) void s.leave();
+          else resolve(s);
+        },
+        (e) => {
+          clearTimeout(timer);
+          if (!late) reject(e);
+        },
+      );
+  });
 }
 
 /** Wait before joining again after the seat is lost, and between failed attempts. */
