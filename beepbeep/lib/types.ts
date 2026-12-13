@@ -1,0 +1,46 @@
+/**
+ * Data shapes the UI consumes. They mirror what the ranging SDK will emit
+ * (see GLOSSARY.md in beepbeep-sdk). When `packages/protocol` ships, replace
+ * these with its zod-derived types; nothing else in the UI should need to change.
+ */
+
+export type DeviceState = "connecting" | "ready" | "reconnecting" | "lost";
+
+/** Quaternion as [x, y, z, w], device frame to world frame. */
+export type Quat = readonly [number, number, number, number];
+
+export interface DeviceSnapshot {
+  id: string;
+  label: string;
+  state: DeviceState;
+  /** Physical body size in millimetres: width, height, thickness. */
+  sizeMm: { w: number; h: number; d: number };
+  orientation: Quat;
+  /** Laptop running the session, as opposed to a phone. */
+  isHost: boolean;
+}
+
+/** One pair distance. `cm: null` means the pair was not detected this round. */
+export interface PairDistance {
+  a: string;
+  b: string;
+  cm: number | null;
+  /** 0 to 1. Low values are drawn dimmer. */
+  confidence: number;
+}
+
+export interface RangingSnapshot {
+  /** Milliseconds since epoch. */
+  t: number;
+  devices: DeviceSnapshot[];
+  distances: PairDistance[];
+}
+
+export interface RangingSource {
+  subscribe(listener: (snapshot: RangingSnapshot) => void): () => void;
+  /** Fires when a device emits its chirp, so the scene can draw the ring. */
+  subscribeChirps(listener: (deviceId: string) => void): () => void;
+  getSnapshot(): RangingSnapshot;
+}
+
+export const DEFAULT_PHONE_MM = { w: 71, h: 147, d: 8 } as const;

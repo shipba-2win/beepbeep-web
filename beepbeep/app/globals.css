@@ -1,26 +1,168 @@
 @import "tailwindcss";
 
+/* Tokens mirror DESIGN.md and lib/theme.ts. Change them together. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --ink-0: #080a0d;
+  --ink-1: #0d1015;
+  --ink-2: #141921;
+  --line: #1f2631;
+  --line-strong: #2c3544;
+  --text: #e8edf3;
+  --text-dim: #97a3b3;
+  --text-faint: #677386;
+  --signal: #c6f135;
+  --connecting: #f2b84b;
+  --lost: #ff6b5e;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-ink-0: var(--ink-0);
+  --color-ink-1: var(--ink-1);
+  --color-ink-2: var(--ink-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-text: var(--text);
+  --color-text-dim: var(--text-dim);
+  --color-text-faint: var(--text-faint);
+  --color-signal: var(--signal);
+  --color-connecting: var(--connecting);
+  --color-lost: var(--lost);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+html,
+body {
+  height: 100%;
+  background: var(--ink-0);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow: hidden;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--signal) 35%, transparent);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* State dot: shape carries the state, colour reinforces it. */
+.state-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: none;
+  position: relative;
+  background: var(--signal);
+}
+.state-dot[data-state="connecting"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--connecting);
+}
+.state-dot[data-state="reconnecting"] {
+  background: var(--connecting);
+}
+.state-dot[data-state="reconnecting"]::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  border: 1.5px solid var(--connecting);
+  animation: pulse 1.2s var(--ease-out) infinite;
+}
+.state-dot[data-state="lost"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--lost);
+}
+.state-dot[data-state="lost"]::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 1.5px;
+  background: var(--lost);
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+@keyframes pulse {
+  from {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Labels drawn inside the 3D scene. */
+.scene-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--ink-0);
+  font-size: 12px;
+  white-space: nowrap;
+  transition: border-color 200ms var(--ease-out);
+}
+.scene-tag.is-selected {
+  border-color: var(--signal);
+}
+.scene-tag-name {
+  color: var(--text);
+}
+.scene-tag-state {
+  color: var(--text-dim);
+}
+
+.ruler-label {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--ink-0);
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  white-space: nowrap;
+  transition: color 200ms var(--ease-out);
+}
+.ruler-label.is-related {
+  color: var(--signal);
+}
+.ruler-label.is-missing {
+  color: var(--lost);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .state-dot[data-state="reconnecting"]::after {
+    animation: none;
+    opacity: 0.6;
+    transform: scale(1.1);
+  }
+  * {
+    transition-duration: 1ms !important;
+  }
 }
