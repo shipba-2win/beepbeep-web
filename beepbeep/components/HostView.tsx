@@ -1,9 +1,12 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { copy } from "@/lib/copy";
+import { SessionCode } from "@/lib/motion/protocol";
 import { useMap } from "@/lib/store";
+import { useRelaySource } from "@/lib/useRelaySource";
 import { useSimulator } from "@/lib/useSimulator";
 import { DevicePanel } from "./ui/DevicePanel";
 import { SimPanel } from "./ui/SimPanel";
@@ -24,8 +27,20 @@ function hasWebgl() {
 const btn =
   "h-9 rounded-[6px] border border-line bg-ink-1 px-3 text-[13px] transition-colors duration-150 hover:border-line-strong";
 
+/** Session code that shows the simulator instead of real phones. */
+const DEMO_CODE = "DEMO42";
+
 export function HostView({ code }: { code: string }) {
-  const sim = useSimulator();
+  const demo = code === DEMO_CODE;
+  const valid = SessionCode.safeParse(code).success;
+  const sim = useSimulator(demo);
+  const relay = useRelaySource(!demo && valid ? code : null);
+  const source = sim ?? relay;
+  const hostConnection = useSyncExternalStore(
+    (notify) => relay?.subscribeConnection(notify) ?? (() => {}),
+    () => relay?.connection ?? "connected",
+    () => "connected",
+  );
   const topView = useMap((s) => s.topView);
   const setTopView = useMap((s) => s.setTopView);
   const [copied, setCopied] = useState(false);
@@ -41,13 +56,26 @@ export function HostView({ code }: { code: string }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  if (!demo && !valid) {
+    return (
+      <main className="flex h-dvh items-center justify-center p-4">
+        <div className="max-w-[360px] space-y-4 rounded-[10px] border border-line bg-ink-1 p-6">
+          <p>{copy.invalidCode}</p>
+          <Link href="/" className="text-[13px] text-text-dim underline underline-offset-2">
+            {copy.backHome}
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="relative h-dvh w-screen">
       <div className="absolute inset-0">
         {webgl === null ? null : webgl === false ? (
           <p className="flex h-full items-center justify-center text-text-dim">{copy.noWebgl}</p>
         ) : (
-          <MapScene source={sim} />
+          <MapScene source={source} />
         )}
       </div>
 
@@ -63,7 +91,7 @@ export function HostView({ code }: { code: string }) {
               className={btn}
               onClick={async () => {
                 try {
-                  await navigator.clipboard.writeText(`${window.location.origin}/s/${code}`);
+                  await navigator.clipboard.writeText(`${window.location.origin}/phone?code=${code}`);
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1800);
                 } catch {
@@ -76,6 +104,12 @@ export function HostView({ code }: { code: string }) {
             <button type="button" className={btn} aria-pressed={topView} onClick={() => setTopView(!topView)}>
               {copy.topView} <span className="num ml-1 text-text-faint">T</span>
             </button>
+            {hostConnection === "reconnecting" && (
+              <span className="flex items-center gap-2 px-2 text-[12px] text-text-dim">
+                <span className="state-dot" data-state="reconnecting" aria-hidden />
+                {copy.hostReconnecting}
+              </span>
+            )}
           </header>
           <div className="flex flex-col items-end gap-2">
             <DevicePanel />

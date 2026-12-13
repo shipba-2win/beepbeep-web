@@ -14,7 +14,9 @@ npm run lint
 
 | Ruta | Qué es |
 | --- | --- |
-| `/` | Inicio |
+| `/` | Inicio: unirse a una sesión por código |
+| `/s/K7PX2M` | **Mapa** de la sesión: celulares reales a tamaño real, con su giroscopio y su estado. "Copiar link para celulares" copia el link de `/phone`. |
+| `/s/DEMO42` | El mismo mapa con el simulador (panel "Simulador"). |
 | `/monitor` | Crea una sesión (código de 6 letras) y muestra los celulares en 3D + panel de estado. QR para unirse. |
 | `/monitor?code=K7PX2M` | Monitor de una sesión existente (se pueden abrir varios). |
 | `/monitor?mock=4` | Monitor con 4 celulares simulados, sin server ni celulares. |
@@ -30,7 +32,7 @@ npm run dev
 npx cloudflared tunnel --url http://localhost:3000
 ```
 
-Abrí `https://<algo>.trycloudflare.com/monitor` en la laptop y escaneá el QR con cada celular. La página y el WebSocket van por el mismo puerto, así que alcanza con un solo túnel. `next.config.ts` ya permite `*.trycloudflare.com` y ngrok.
+Abrí `https://<algo>.trycloudflare.com/s/<CÓDIGO>` (mapa) o `/monitor` (debug, con QR) en la laptop, y en cada celular `/phone?code=<CÓDIGO>`. La página y el WebSocket van por el mismo puerto, así que alcanza con un solo túnel. `next.config.ts` ya permite `*.trycloudflare.com` y ngrok.
 
 - **iPhone**: al tocar "Empezar" pide permiso de movimiento. Hay que aceptarlo, si no no llegan datos.
 - La pantalla tiene que quedar prendida (se pide Wake Lock); si el celular se bloquea, el monitor lo marca "Sin datos".
@@ -42,7 +44,9 @@ Abrí `https://<algo>.trycloudflare.com/monitor` en la laptop y escaneá el QR c
 - `server.mjs`: server de dev = Next + relay en memoria en `/motion` (sesiones por código, el asiento se guarda 60 s al desconectarse, heartbeat cada 15 s).
 - `lib/motion/useMotionSession.ts`: hook con reconexión con backoff (`connecting` / `connected` / `reconnecting` / `closed`, los mismos nombres que `ConnectionState` del SDK) y modo `mock`.
 - `lib/motion/orientation.ts`: alpha/beta/gamma → cuaternión y pose ("Boca arriba", "De pie", …). Con tests.
-- `components/motion/PhoneScene.tsx`: escena three.js / react-three-fiber; cada celular interpola (slerp) entre muestras y "tiembla" cuando hay aceleración.
+- `lib/motion/relaySource.ts`: `RangingSource` que alimenta el mapa con los celulares reales del relay (sin distancias hasta que el SDK mande Rounds).
+- `components/scene/DeviceModel.tsx`: el celular del mapa (pantalla de color, notch, cámara, anillo, tiembla al sacudirlo), a tamaño real.
+- `components/motion/PhoneScene.tsx` (solo `/monitor`): escena three.js / react-three-fiber; cada celular interpola (slerp) entre muestras y "tiembla" cuando hay aceleración.
 
 ## Pendiente / integración con el SDK
 
