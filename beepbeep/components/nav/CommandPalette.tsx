@@ -7,6 +7,7 @@ import {
   Cube3DIcon,
   HomeIcon,
   HostRadarIcon,
+  LiquidOrbsIcon,
   MonitorIcon,
   PhoneSensorIcon,
   PlusIcon,
@@ -69,6 +70,14 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       icon: PlusIcon,
       accent: true,
       action: createFreshSession,
+    },
+    {
+      id: "radar",
+      label: "Radar Líquido · Proximidad",
+      hint: "Burbujas Liquid Glass que se fusionan al acercarse + bordes estilo Minecraft",
+      badge: pathname === "/radar" ? "Actual" : "Liquid",
+      icon: LiquidOrbsIcon,
+      action: () => go(effectiveCode === "DEMO42" ? "/radar" : `/radar?code=${effectiveCode}`, effectiveCode),
     },
     {
       id: "host",

@@ -8,6 +8,7 @@ import {
   Cube3DIcon,
   HomeIcon,
   HostRadarIcon,
+  LiquidOrbsIcon,
   MonitorIcon,
   PhoneSensorIcon,
 } from "@/components/bits/Icons";
@@ -64,6 +65,14 @@ export function NavigationDock() {
       href: "/",
       active: pathname === "/",
       icon: HomeIcon,
+    },
+    {
+      id: "radar",
+      label: "Radar Líquido",
+      shortLabel: "Radar",
+      href: activeCode === "DEMO42" ? "/radar" : `/radar?code=${activeCode}`,
+      active: pathname.startsWith("/radar"),
+      icon: LiquidOrbsIcon,
     },
     {
       id: "host",

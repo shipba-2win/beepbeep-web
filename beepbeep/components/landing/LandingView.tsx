@@ -10,6 +10,7 @@ import {
   ArrowRightIcon,
   Cube3DIcon,
   HostRadarIcon,
+  LiquidOrbsIcon,
   MonitorIcon,
   PhoneSensorIcon,
   PlusIcon,
@@ -88,14 +89,15 @@ export function LandingView() {
             <a href="#modos" className="transition-colors hover:text-text">
               Modos
             </a>
+            <Link href="/radar" className="inline-flex items-center gap-1.5 font-medium text-signal transition-opacity hover:opacity-85">
+              <LiquidOrbsIcon size={14} />
+              Radar Líquido
+            </Link>
             <a href="#como-funciona" className="transition-colors hover:text-text">
               Cómo funciona
             </a>
             <Link href="/models" className="transition-colors hover:text-text">
               Modelos 3D
-            </Link>
-            <Link href="/s/DEMO42" className="transition-colors hover:text-text">
-              Demo 3D
             </Link>
           </nav>
 
@@ -190,6 +192,35 @@ export function LandingView() {
         </div>
 
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-12">
+          {/* Featured full-width Spotlight Card: Liquid Glass Proximity Radar */}
+          <SpotlightCard className="border-signal/35 lg:col-span-12">
+            <div className="flex flex-col justify-between gap-6 p-6 md:flex-row md:items-center">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-signal/45 bg-signal/15 text-signal">
+                    <LiquidOrbsIcon size={20} />
+                  </span>
+                  <span className="num rounded-full border border-signal/40 bg-signal/10 px-2.5 py-0.5 text-[11px] font-medium text-signal">
+                    Nuevo · Liquid Glass WebGL
+                  </span>
+                </div>
+                <h3 className="pt-1 text-[22px] font-semibold">Radar Líquido de Proximidad · Mapa estilo Minecraft</h3>
+                <p className="max-w-[68ch] text-[13px] leading-relaxed text-text-dim">
+                  Burbujas de vidrio líquido que refractan la grilla, chocan y se fusionan con dispersión prismática al acercarte a otro dispositivo. Los equipos fuera de tu campo visual aparecen como puntos punteados con color, nombre y flecha sobre los bordes del celular para que camines hacia ellos.
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                <Link
+                  href="/radar"
+                  className="inline-flex h-10 items-center gap-2 rounded-[8px] bg-signal px-5 text-[13px] font-semibold text-ink-0 transition-opacity hover:opacity-90"
+                >
+                  <LiquidOrbsIcon size={16} />
+                  Abrir Radar Líquido
+                </Link>
+              </div>
+            </div>
+          </SpotlightCard>
+
           {/* Card 1: Host (wide) */}
           <SpotlightCard className="lg:col-span-7">
             <div className="flex h-full flex-col justify-between gap-6 p-6">

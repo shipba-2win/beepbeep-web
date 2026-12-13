@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AcousticRippleGrid } from "@/components/bits/AcousticRippleGrid";
-import { HostRadarIcon, MonitorIcon, PhoneSensorIcon, WavePulseIcon } from "@/components/bits/Icons";
+import { HostRadarIcon, LiquidOrbsIcon, MonitorIcon, PhoneSensorIcon, WavePulseIcon } from "@/components/bits/Icons";
 import { SpotlightCard } from "@/components/bits/SpotlightCard";
 import { StarBorder } from "@/components/bits/StarBorder";
+import { LiquidRadarView } from "@/components/radar/LiquidRadarView";
 import { AttitudeIndicator } from "@/components/ui/AttitudeIndicator";
 import { Mark } from "@/components/ui/Mark";
 import { copy } from "@/lib/copy";
@@ -138,15 +139,24 @@ export default function PhoneView() {
               </button>
             </StarBorder>
 
-            <div className="flex items-center justify-between border-t border-line pt-4 text-[12px] text-text-dim">
-              <Link href={validCode ? `/s/${code}` : "/s/DEMO42"} className="inline-flex items-center gap-1.5 hover:text-signal">
-                <HostRadarIcon size={13} />
-                Ver como Host
+            <div className="space-y-3 border-t border-line pt-4 text-[12px]">
+              <Link
+                href={validCode ? `/radar?code=${code}` : "/radar"}
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-[8px] border border-signal/35 bg-signal/10 font-medium text-signal transition-colors hover:bg-signal/15"
+              >
+                <LiquidOrbsIcon size={15} />
+                Probar Radar Líquido de proximidad
               </Link>
-              <Link href={validCode ? `/monitor?code=${code}` : "/monitor"} className="inline-flex items-center gap-1.5 hover:text-signal">
-                <MonitorIcon size={13} />
-                Abrir Monitoreo
-              </Link>
+              <div className="flex items-center justify-between text-text-dim">
+                <Link href={validCode ? `/s/${code}` : "/s/DEMO42"} className="inline-flex items-center gap-1.5 hover:text-signal">
+                  <HostRadarIcon size={13} />
+                  Ver como Host
+                </Link>
+                <Link href={validCode ? `/monitor?code=${code}` : "/monitor"} className="inline-flex items-center gap-1.5 hover:text-signal">
+                  <MonitorIcon size={13} />
+                  Abrir Monitoreo
+                </Link>
+              </div>
             </div>
           </form>
         </SpotlightCard>
@@ -179,6 +189,7 @@ function Streaming({
   onLeave: () => void;
 }) {
   const [device, setDevice] = useState(initialDevice);
+  const [subMode, setSubMode] = useState<"radar" | "sensor">("radar");
   const session = useMotionSession({ code, name, role: "peer", device });
   const [last, setLast] = useState<MotionSample | null>(null);
   const latest = useRef<{ alpha: number; beta: number; gamma: number } | null>(null);
@@ -234,8 +245,27 @@ function Streaming({
   const a = o ? attitude(flatOrientationToQuat(o.alpha, o.beta, o.gamma)) : null;
   const streaming = session.connection === "connected" && a !== null;
 
+  if (subMode === "radar") {
+    return (
+      <main className="relative h-dvh w-screen overflow-hidden bg-black">
+        <LiquidRadarView
+          sessionCode={code}
+          externalSession={{
+            selfId: session.selfId,
+            members: session.members,
+            connection: session.connection,
+          }}
+          embedded
+          activeSubMode="radar"
+          onSubModeChange={setSubMode}
+          onExit={onLeave}
+        />
+      </main>
+    );
+  }
+
   return (
-    <main className="h-dvh overflow-y-auto bg-ink-0 pb-24">
+    <main className="relative h-dvh overflow-y-auto bg-ink-0 pb-40">
       <div className="mx-auto flex min-h-dvh w-full max-w-[440px] flex-col gap-5 p-5">
         <header className="flex items-center justify-between rounded-[12px] border border-line bg-ink-1 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -299,6 +329,39 @@ function Streaming({
           {device?.label ? `${device.label} · ` : ""}
           {copy.phone.keepOn}
         </p>
+      </div>
+
+      {/* Matching iOS 26 Liquid Glass capsule switcher to flip back to Proximity Radar */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-4">
+        <div
+          role="tablist"
+          aria-label="Modo del celular"
+          className="pointer-events-auto grid grid-cols-2 rounded-full border border-white/20 bg-ink-1/85 p-1 shadow-[0_12px_40px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-xl"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={false}
+            onClick={() => setSubMode("radar")}
+            className="flex min-w-[112px] flex-col items-center justify-center gap-0.5 rounded-full px-5 py-2 text-[11px] font-medium text-white/65 transition-all hover:text-white"
+          >
+            <LiquidOrbsIcon size={18} />
+            Proximidad
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={true}
+            onClick={() => setSubMode("sensor")}
+            className="flex min-w-[112px] flex-col items-center justify-center gap-0.5 rounded-full bg-white/20 px-5 py-2 text-[11px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+              <rect x="2" y="4" width="20" height="10" rx="5" />
+              <circle cx="12" cy="9" r="2.2" fill="currentColor" stroke="none" />
+            </svg>
+            Horizonte
+          </button>
+        </div>
       </div>
     </main>
   );

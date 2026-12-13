@@ -30,7 +30,9 @@ export class RelaySource implements RangingSource {
   connection: ConnectionState = "connecting";
 
   constructor(code: SessionCode) {
-    this.client = new MotionClient(code, { name: "Mapa", role: "observer", device: null });
+    // Each observer gets its own ephemeral ID so it never collides with a peer socket or another tab.
+    const observerId = `obs_${Math.random().toString(36).slice(2, 10)}`;
+    this.client = new MotionClient(code, { name: "Mapa", role: "observer", device: null }, observerId);
   }
 
   start() {
