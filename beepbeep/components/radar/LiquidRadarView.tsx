@@ -12,6 +12,7 @@ import { rememberSession, useLastSession } from "@/lib/sessionMemory";
 import { useMap } from "@/lib/store";
 import { useRelaySource } from "@/lib/useRelaySource";
 import { useSimulator } from "@/lib/useSimulator";
+import { ServerRadar } from "./ServerRadar";
 import { LiquidGlassCanvas, type LiquidGlassFrameState } from "./LiquidGlassCanvas";
 import {
   clampToViewportRect,
@@ -111,8 +112,8 @@ export function LiquidRadarView({
   const isValidLive = SessionCode.safeParse(resolvedCode).success;
 
   // Source mode: "sandbox" (interactive drag & walk demo) or "session" (real WebSocket/simulator positions)
-  const [sourceMode, setSourceMode] = useState<"sandbox" | "session">(
-    externalSession || (sessionCode && sessionCode !== "DEMO42") ? "session" : "sandbox",
+  const [sourceMode, setSourceMode] = useState<"sandbox" | "session" | "server">(
+    params.get("mode") === "server" ? "server" : externalSession || (sessionCode && sessionCode !== "DEMO42") ? "session" : "sandbox",
   );
   const [rangeIdx, setRangeIdx] = useState<number>(0);
   const [autoDrift, setAutoDrift] = useState<boolean>(true);
@@ -129,6 +130,7 @@ export function LiquidRadarView({
 
   // Only open a RelaySource/Simulator when NOT sharing PhoneView's active WebSocket session!
   const needsOwnSource = sourceMode === "session" && !externalSession;
+  // "server" mode is rendered by ServerRadar, which owns its connections.
   const sim = useSimulator(needsOwnSource && isDemoSession);
   const relay = useRelaySource(needsOwnSource && !isDemoSession && isValidLive ? resolvedCode : null);
   const activeSource = sim ?? relay;
@@ -606,6 +608,8 @@ export function LiquidRadarView({
       onPointerCancel={onPointerUp}
       className="relative h-full w-full touch-none select-none overflow-hidden bg-black"
     >
+      {sourceMode === "server" && <ServerRadar initialCode={isValidLive && !isDemoSession ? resolvedCode : ""} />}
+
       {/* 60-120 FPS WebGL Liquid Glass Metaball Shader Canvas */}
       <LiquidGlassCanvas stateRef={shaderStateRef} className="absolute inset-0" />
 
@@ -641,6 +645,15 @@ export function LiquidRadarView({
                 }`}
               >
                 Interactivo
+              </button>
+              <button
+                type="button"
+                onClick={() => setSourceMode("server")}
+                className={`h-7 rounded-full px-2.5 font-medium transition-colors ${
+                  sourceMode === "server" ? "bg-white/20 text-white" : "text-white/60 hover:text-white"
+                }`}
+              >
+                Servidor
               </button>
               <button
                 type="button"
